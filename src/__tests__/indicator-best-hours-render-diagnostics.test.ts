@@ -33,7 +33,7 @@ describe("Best Hours render failure diagnostics",()=>{
       moveTo:vi.fn(),lineTo:vi.fn(),stroke:vi.fn(),fillText:vi.fn(),
       fillRect:vi.fn(),
     };
-    const timeScale={timeToCoordinate:(time:number)=>200+(Number(time)-candle.time)*0.1,getVisibleRange:()=>({from:candle.time,to:nextCandle.time})};
+    const timeScale={timeToCoordinate:(time:number)=>200+(Number(time)-candle.time)/60,getVisibleRange:()=>({from:candle.time,to:nextCandle.time})};
     const chart={timeScale:()=>timeScale};
     const series={
       data:()=>candles,priceToCoordinate:()=>100,
