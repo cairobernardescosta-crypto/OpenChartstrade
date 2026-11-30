@@ -6,8 +6,8 @@ import { sessionRange, sessionPeriodLabel, projectedCandleX, type SessionRange }
 import type { CandleData } from "../indicators";
 import type {BestHoursAnalysis} from "./best-hours";
 
-/** Resolve a wall-clock hour to its real timestamp inside the active session.
- * Minute-by-minute lookup respects IANA timezone offsets and naturally skips DST gaps.
+/** Resolve a wall-clock hour inside a chart time window.
+ * IANA timezone conversion respects DST gaps and optional configured weekdays.
  */
 export function resolveBestHourTimestamps(sessionStart:number,sessionEnd:number,hour:number,timezone:string,days?:readonly number[]):number[] {
   if(!Number.isFinite(sessionStart)||!Number.isFinite(sessionEnd)||sessionEnd<=sessionStart||!Number.isInteger(hour)||hour<0||hour>23)return [];
@@ -121,7 +121,7 @@ export class SessionCandlePrimitive extends PluginBase {
 
   private resolveBestHoursMarkers(firstTime:number,lastTime:number) {
     const ranked=this.bestHours?.ranking.slice(0,this.config.bestHoursCount)??[];
-    const cacheKey=JSON.stringify([firstTime,lastTime,this.config.timezone,ranked.map(row=>[row.hour,row.startLabel,row.endLabel,row.mean])]);
+    const cacheKey=JSON.stringify([firstTime,lastTime,this.config.timezone,this.config.days,ranked.map(row=>[row.hour,row.startLabel,row.endLabel,row.mean])]);
     if(cacheKey!==this.bestHourCacheKey){
       this.bestHourCacheKey=cacheKey;
       const seen=new Set<number>();
