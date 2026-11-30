@@ -50,8 +50,8 @@ function draw(configured:typeof config,bars:CandleData[],sourceSeconds:number){
 describe("Best Hours regression protection",()=>{
   it("draws Best Hours together with a valid session candle",()=>{
     const day=Date.UTC(2026,0,5)/1000;
-    const bars=[bar(day+8*hour),bar(day+9*hour+30*60),bar(day+10*hour+30*60)];
-    const result=draw(config,bars,60);
+    const bars=[bar(day+8*hour),bar(day+9*hour),bar(day+10*hour)];
+    const result=draw(config,bars,3600);
     expect(result.strokes.some(stroke=>stroke.color===config.bestHoursLineColor)).toBe(true);
     expect(result.context.fillRect).toHaveBeenCalled();
     expect(result.context.fillText).toHaveBeenCalled();
