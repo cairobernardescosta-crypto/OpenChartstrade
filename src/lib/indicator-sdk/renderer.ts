@@ -135,8 +135,9 @@ export class SessionCandlePrimitive extends PluginBase {
   }
 
   private resolveBestHoursMarkers(firstTime:number,lastTime:number) {
-    if(!isBestHoursRankingValid(this.bestHours,this.config,this.bestHourCandles))return [];
-    const ranked=this.bestHours.ranking.slice(0,this.config.bestHoursCount);
+    const analysis=this.bestHours;
+    if(!isBestHoursRankingValid(analysis,this.config,this.bestHourCandles))return [];
+    const ranked=analysis.ranking.slice(0,this.config.bestHoursCount);
     const cacheKey=JSON.stringify([firstTime,lastTime,this.config.timezone,this.config.days,ranked.map(row=>[row.hour,row.startLabel,row.endLabel,row.mean])]);
     if(cacheKey!==this.bestHourCacheKey){
       this.bestHourCacheKey=cacheKey;
