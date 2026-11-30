@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from "vitest";
-import {SessionCandlePrimitive} from "../lib/indicator-sdk/renderer";
+import {SessionCandlePrimitive,resolveBestHourTimestamps} from "../lib/indicator-sdk/renderer";
 import {sessionRange} from "../lib/indicator-sdk/session";
 import {indicatorSchema} from "../lib/indicator-sdk/schema";
 import type {BestHoursAnalysis} from "../lib/indicator-sdk/best-hours";
@@ -33,7 +33,7 @@ describe("Best Hours render failure diagnostics",()=>{
       moveTo:vi.fn(),lineTo:vi.fn(),stroke:vi.fn(),fillText:vi.fn(),
       fillRect:vi.fn(),
     };
-    const timeScale={timeToCoordinate:(time:number)=>200+(Number(time)-candle.time)*0.1};
+    const timeScale={timeToCoordinate:(time:number)=>200+(Number(time)-candle.time)*0.1,getVisibleRange:()=>({from:candle.time,to:nextCandle.time})};
     const chart={timeScale:()=>timeScale};
     const series={
       data:()=>candles,priceToCoordinate:()=>100,
@@ -72,8 +72,8 @@ describe("Best Hours render failure diagnostics",()=>{
       primitive.paneViews()[0]!.renderer().draw(target as never);
       expect(context.stroke).toHaveBeenCalledTimes(1);
       expect(context.fillText).toHaveBeenCalledTimes(1);
-      expect(context.moveTo.mock.calls[0]?.[0]).toBeCloseTo(230);
-      expect(context.fillText.mock.calls[0]?.[1]).toBeCloseTo(234);
+      expect(context.moveTo.mock.calls[0]?.[0]).toBeCloseTo(380);
+      expect(context.fillText.mock.calls[0]?.[1]).toBeCloseTo(384);
     }finally{primitive.detached();}
   });
 
