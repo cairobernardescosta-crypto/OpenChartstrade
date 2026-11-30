@@ -91,10 +91,11 @@ export function loadBestHoursSnapshot(
  config:ImportedIndicator,
  period:BestHoursPeriod,
  cutoff:number,
+ limit=720,
 ):Promise<BestHoursSnapshot>{
  const now=Date.now(),cached=sharedBestHours.get(key);
  if(cached&&cached.expiresAt>now)return cached.promise;
- const promise=load().then(source=>{const rows=normalizeBestHoursCandles(source,cutoff);return {analysis:analyzeBestHours(rows,config,period,cutoff),rows};});
+ const promise=load().then(source=>{const rows=normalizeBestHoursCandles(source,cutoff,limit);return {analysis:analyzeBestHours(rows,config,period,cutoff),rows};});
  const entry={expiresAt:now+45_000,promise};sharedBestHours.set(key,entry);
  while(sharedBestHours.size>32){const oldest=sharedBestHours.keys().next().value;if(oldest===undefined)break;sharedBestHours.delete(oldest);}
  void promise.catch(()=>{if(sharedBestHours.get(key)===entry)sharedBestHours.delete(key);});
