@@ -41,7 +41,7 @@ describe("Best Hours render failure diagnostics",()=>{
     const primitive=new SessionCandlePrimitive(config,60,5000,candles as never,undefined,60,ranked,candles);
     primitive.attached({chart,series,requestUpdate:vi.fn()} as never);
     try{
-      const target={useMediaCoordinateSpace:(callback:(arg:{context:typeof context;mediaSize:{width:number;height:number}})=>void)=>callback({context,mediaSize:{width:600,height:300}})};
+      const target={useMediaCoordinateSpace:(callback:(arg:{context:any;mediaSize:{width:number;height:number}})=>void)=>callback({context,mediaSize:{width:600,height:300}})};
       const pane=primitive.paneViews()[0]!;
       pane.renderer().draw(target as never);
       expect(context.stroke).toHaveBeenCalled();
