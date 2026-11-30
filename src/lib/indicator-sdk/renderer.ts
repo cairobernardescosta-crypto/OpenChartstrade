@@ -86,7 +86,7 @@ export class SessionCandlePrimitive extends PluginBase {
     };
     const firstTime=numericData[0]?.time;
     const lastTime=numericData[numericData.length-1]?.time;
-    const visibleRange=scale.getVisibleRange();
+    const visibleRange=typeof scale.getVisibleRange==="function"?scale.getVisibleRange():null;
     const visibleFrom=visibleRange?timeToEpochSeconds(visibleRange.from):null;
     const visibleTo=visibleRange?timeToEpochSeconds(visibleRange.to):null;
     const markerStart=firstTime===undefined?undefined:Math.max(firstTime,visibleFrom??firstTime);
