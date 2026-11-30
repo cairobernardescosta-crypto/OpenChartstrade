@@ -13,7 +13,7 @@ const config=indicatorSchema.parse({
 const ranked:BestHoursAnalysis={
   period:7,timezone:"UTC",minimumObservations:3,insufficient:false,
   hours:[{hour:10,startLabel:"10:00",endLabel:"11:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable",confidence:"moderate"}],
-  ranking:[{hour:9,startLabel:"09:00",endLabel:"10:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable",confidence:"moderate"}],
+  ranking:[{hour:10,startLabel:"10:00",endLabel:"11:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable",confidence:"moderate"}],
 };
 
 describe("Best Hours render failure diagnostics",()=>{
