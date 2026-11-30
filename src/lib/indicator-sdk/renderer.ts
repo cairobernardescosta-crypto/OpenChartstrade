@@ -90,7 +90,7 @@ export class SessionCandlePrimitive extends PluginBase {
     const visibleFrom=visibleRange?timeToEpochSeconds(visibleRange.from):null;
     const visibleTo=visibleRange?timeToEpochSeconds(visibleRange.to):null;
     const markerStart=firstTime===undefined?undefined:Math.max(firstTime,visibleFrom??firstTime);
-    const markerEnd=lastTime===undefined?undefined:Math.min(lastTime+Math.max(1,coordinateStepSeconds),(visibleTo??lastTime)+Math.max(1,coordinateStepSeconds));
+    const markerEnd=lastTime===undefined?undefined:Math.min(lastTime+1,(visibleTo??lastTime)+1);
     target.useMediaCoordinateSpace(({context:ctx,mediaSize})=>{
       const line=(x1:number,y1:number,x2:number,y2:number,dash:number[]=[])=>{ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
       if(r)this.drawSessionCandle(ctx,mediaSize,r,data,timeX,step,xLast,line);
