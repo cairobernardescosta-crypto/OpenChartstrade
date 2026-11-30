@@ -7,12 +7,12 @@ import type {BestHoursAnalysis} from "../lib/indicator-sdk/best-hours";
 const start=Date.UTC(2026,0,5,9)/1000;
 const config=indicatorSchema.parse({
   sdk:1,id:"best-hours-render-diagnostic",name:"Best Hours render diagnostic",version:"1.0.0",
-  kind:"session-candle",sessionSchedule:"manual",timezone:"UTC",open:"09:00",close:"10:00",
+  kind:"session-candle",sessionSchedule:"manual",timezone:"UTC",open:"08:00",close:"11:00",
   days:[1,2,3,4,5],sessionMinutes:"session",bestHoursEnabled:true,bestHoursLabels:true,
 });
 const ranked:BestHoursAnalysis={
   period:7,timezone:"UTC",minimumObservations:3,insufficient:false,
-  hours:[{hour:9,startLabel:"09:00",endLabel:"10:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable",confidence:"moderate"}],
+  hours:[{hour:10,startLabel:"10:00",endLabel:"11:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable",confidence:"moderate"}],
   ranking:[{hour:9,startLabel:"09:00",endLabel:"10:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable",confidence:"moderate"}],
 };
 
@@ -24,7 +24,8 @@ describe("Best Hours render failure diagnostics",()=>{
 
   it("does not suppress ranked Best Hours lines and labels when the session range is null",()=>{
     const candle={time:start+30*60,open:100,high:104,low:99,close:103,volume:1};
-    const candles=[candle];
+    const nextCandle={time:start+90*60,open:103,high:106,low:102,close:105,volume:1};
+    const candles=[candle,nextCandle];
     expect(sessionRange(candles,config,60,candle.time)).toBeNull();
 
     const context={
