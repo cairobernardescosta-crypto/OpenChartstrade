@@ -50,5 +50,36 @@ describe("Best Hours render failure diagnostics",()=>{
     }finally{
       primitive.detached();
     }
+
+  it("limits Best Hours occurrences to the visible chart time range",()=>{
+    const day2=start+86400;
+    const candle={time:start+30*60,open:100,high:104,low:99,close:103,volume:1};
+    const nextCandle={time:start+90*60,open:103,high:106,low:102,close:105,volume:1};
+    const laterCandle={time:day2+30*60,open:105,high:108,low:104,close:107,volume:1};
+    const candles=[candle,nextCandle,laterCandle];
+    const context={save:vi.fn(),restore:vi.fn(),setLineDash:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),stroke:vi.fn(),fillText:vi.fn(),fillRect:vi.fn()};
+    const timeScale={
+      timeToCoordinate:(time:number)=>200+(Number(time)-candle.time)*0.1,
+      getVisibleRange:()=>({from:candle.time,to:nextCandle.time}),
+    };
+    const chart={timeScale:()=>timeScale};
+    const series={data:()=>candles,priceToCoordinate:()=>100,subscribeDataChanged:vi.fn(),unsubscribeDataChanged:vi.fn()};
+    const primitive=new SessionCandlePrimitive(config,60,5000,candles as never,undefined,60,ranked,candles);
+    primitive.attached({chart,series,requestUpdate:vi.fn()} as never);
+    try{
+      const target={useMediaCoordinateSpace:(callback:(arg:{context:any;mediaSize:{width:number;height:number}})=>void)=>callback({context,mediaSize:{width:600,height:300}})};
+      primitive.paneViews()[0]!.renderer().draw(target as never);
+      expect(context.stroke).toHaveBeenCalledTimes(1);
+      expect(context.fillText).toHaveBeenCalledTimes(1);
+      expect(context.moveTo.mock.calls[0]?.[0]).toBeCloseTo(230);
+      expect(context.fillText.mock.calls[0]?.[1]).toBeCloseTo(234);
+    }finally{primitive.detached();}
+  });
+
+  it("keeps a single occurrence through the repeated autumn DST hour and respects configured weekdays",()=>{
+    const from=Date.UTC(2026,10,1,4)/1000,to=Date.UTC(2026,10,1,8)/1000;
+    expect(resolveBestHourTimestamps(from,to,1,"America/New_York",[0])).toEqual([Date.UTC(2026,10,1,5)/1000]);
+    expect(resolveBestHourTimestamps(from,to,1,"America/New_York",[1,2,3,4,5])).toEqual([]);
+  });
   });
 });

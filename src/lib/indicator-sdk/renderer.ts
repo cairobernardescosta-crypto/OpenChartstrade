@@ -6,6 +6,16 @@ import { sessionRange, sessionPeriodLabel, projectedCandleX, type SessionRange }
 import type { CandleData } from "../indicators";
 import type {BestHoursAnalysis} from "./best-hours";
 
+function timeToEpochSeconds(time:Time):number|null {
+  if(typeof time==="number")return Number.isFinite(Number(time))?Number(time):null;
+  if(typeof time==="string"){const value=Date.parse(time+"T00:00:00Z");return Number.isFinite(value)?value/1000:null;}
+  if(time&&typeof time==="object"&&"year" in time&&"month" in time&&"day" in time){
+    const value=time as {year:number;month:number;day:number};
+    return Date.UTC(value.year,value.month-1,value.day)/1000;
+  }
+  return null;
+}
+
 /** Resolve a wall-clock hour inside a chart time window.
  * IANA timezone conversion respects DST gaps and optional configured weekdays.
  */
@@ -76,11 +86,16 @@ export class SessionCandlePrimitive extends PluginBase {
     };
     const firstTime=numericData[0]?.time;
     const lastTime=numericData[numericData.length-1]?.time;
+    const visibleRange=scale.getVisibleRange();
+    const visibleFrom=visibleRange?timeToEpochSeconds(visibleRange.from):null;
+    const visibleTo=visibleRange?timeToEpochSeconds(visibleRange.to):null;
+    const markerStart=firstTime===undefined?undefined:Math.max(firstTime,visibleFrom??firstTime);
+    const markerEnd=lastTime===undefined?undefined:Math.min(lastTime+Math.max(1,coordinateStepSeconds),(visibleTo??lastTime)+Math.max(1,coordinateStepSeconds));
     target.useMediaCoordinateSpace(({context:ctx,mediaSize})=>{
       const line=(x1:number,y1:number,x2:number,y2:number,dash:number[]=[])=>{ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
       if(r)this.drawSessionCandle(ctx,mediaSize,r,data,timeX,step,xLast,line);
-      if(this.config.bestHoursEnabled&&this.bestHours&&firstTime!==undefined&&lastTime!==undefined){
-        const markers=this.resolveBestHoursMarkers(firstTime,lastTime+Math.max(1,coordinateStepSeconds));
+      if(this.config.bestHoursEnabled&&this.bestHours&&markerStart!==undefined&&markerEnd!==undefined&&markerEnd>markerStart){
+        const markers=this.resolveBestHoursMarkers(markerStart,markerEnd);
         this.drawBestHoursLines(ctx,mediaSize,markers,timeX,line);
         if(this.config.bestHoursLabels)this.drawBestHoursLabels(ctx,mediaSize,markers,timeX);
       }
@@ -170,4 +185,4 @@ export class SessionCandlePrimitive extends PluginBase {
     }
     ctx.restore();
   }
-}\n}\n
+}
