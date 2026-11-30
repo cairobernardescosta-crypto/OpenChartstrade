@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from "vitest";
-import {analyzeBestHours,bestHoursAnalysisSignature,loadBestHoursSnapshot} from "../lib/indicator-sdk/best-hours";
+import {analyzeBestHours,bestHoursAnalysisSignature,isBestHoursRankingValid,loadBestHoursSnapshot,normalizeBestHoursCandles} from "../lib/indicator-sdk/best-hours";
 import {resolveBestHourTimestamp,resolveBestHourTimestamps} from "../lib/indicator-sdk/renderer";
 import {indicatorSchema} from "../lib/indicator-sdk/schema";
 import type {CandleData} from "../lib/indicators";
@@ -10,6 +10,20 @@ const base=indicatorSchema.parse({sdk:1,id:"htf",name:"HTF",version:"1.0.0",kind
 
 describe("best trading hours",()=>{
 
+ it("normalizes 1h history by validating, closing, sorting and deduplicating candles",()=>{
+  const cutoff=Date.UTC(2026,0,8,5)/1000;
+  const first=bar(cutoff-4*hour),duplicate={...bar(cutoff-4*hour,100,103)},second=bar(cutoff-3*hour);
+  const forming=bar(cutoff-hour/2),invalid={...bar(cutoff-2*hour),high:90};
+  expect(normalizeBestHoursCandles([second,first,duplicate,forming,invalid],cutoff)).toEqual([duplicate,second]);
+ });
+ it("rejects a ranking that does not match the active snapshot configuration",()=>{
+  const row={hour:10,startLabel:"10:00",endLabel:"11:00",mean:3,median:3,standardDeviation:0,observations:3,observedDays:3,expectedDays:5,coverage:60,consistency:"stable" as const,confidence:"moderate" as const};
+  const analysis={period:7 as const,timezone:"UTC",minimumObservations:3,hours:[row],ranking:[row],insufficient:false};
+  const history=[bar(Date.UTC(2026,0,8,10)/1000)];
+  expect(isBestHoursRankingValid(analysis,base,history)).toBe(true);
+  expect(isBestHoursRankingValid({...analysis,timezone:"America/Sao_Paulo"},base,history)).toBe(false);
+  expect(isBestHoursRankingValid(analysis,{...base,bestHoursPeriod:15},history)).toBe(false);
+ });
  it("resolves a ranked hour on the chart timeline without requiring a candle",()=>{
   const start=Date.UTC(2026,0,8,0)/1000,end=Date.UTC(2026,0,9,0)/1000;
   expect(resolveBestHourTimestamp(start,end,10,"UTC")).toBe(Date.UTC(2026,0,8,10)/1000);

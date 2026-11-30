@@ -4,7 +4,7 @@ import { PluginBase } from "../chart-plugins/plugin-base";
 import type { ImportedIndicator } from "./schema";
 import { sessionRange, sessionPeriodLabel, projectedCandleX, type SessionRange } from "./session";
 import type { CandleData } from "../indicators";
-import type {BestHoursAnalysis} from "./best-hours";
+import {isBestHoursRankingValid,type BestHoursAnalysis} from "./best-hours";
 
 function timeToEpochSeconds(time:Time):number|null {
   if(typeof time==="number")return Number.isFinite(Number(time))?Number(time):null;
@@ -46,7 +46,7 @@ export class SessionCandlePrimitive extends PluginBase {
   private readonly view: ISeriesPrimitivePaneView;
   private bestHourCacheKey="";
   private bestHourCache:Array<{hour:number;time:number;startLabel:string;endLabel:string;mean:number;rank:number}>=[];
-  constructor(private readonly config:ImportedIndicator,private readonly sourceSeconds=60,private readonly maxBars=5000,private readonly replayData?:readonly import("lightweight-charts").CandlestickData<Time>[],private readonly independentData?:readonly CandleData[],private readonly independentSeconds=60,private readonly bestHours?:BestHoursAnalysis,_bestHourCandles:readonly CandleData[]=[]) {
+  constructor(private readonly config:ImportedIndicator,private readonly sourceSeconds=60,private readonly maxBars=5000,private readonly replayData?:readonly import("lightweight-charts").CandlestickData<Time>[],private readonly independentData?:readonly CandleData[],private readonly independentSeconds=60,private readonly bestHours?:BestHoursAnalysis,private readonly bestHourCandles:readonly CandleData[]=[]) {
     super();
     this.view={renderer:()=>({draw:(target:CanvasRenderingTarget2D)=>this.draw(target)} satisfies ISeriesPrimitivePaneRenderer)};
   }
@@ -135,7 +135,8 @@ export class SessionCandlePrimitive extends PluginBase {
   }
 
   private resolveBestHoursMarkers(firstTime:number,lastTime:number) {
-    const ranked=this.bestHours?.ranking.slice(0,this.config.bestHoursCount)??[];
+    if(!isBestHoursRankingValid(this.bestHours,this.config,this.bestHourCandles))return [];
+    const ranked=this.bestHours.ranking.slice(0,this.config.bestHoursCount);
     const cacheKey=JSON.stringify([firstTime,lastTime,this.config.timezone,this.config.days,ranked.map(row=>[row.hour,row.startLabel,row.endLabel,row.mean])]);
     if(cacheKey!==this.bestHourCacheKey){
       this.bestHourCacheKey=cacheKey;

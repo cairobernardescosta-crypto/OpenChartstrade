@@ -50,6 +50,7 @@ describe("Best Hours render failure diagnostics",()=>{
     }finally{
       primitive.detached();
     }
+  });
 
   it("limits Best Hours occurrences to the visible chart time range",()=>{
     const day2=start+86400;
@@ -80,6 +81,5 @@ describe("Best Hours render failure diagnostics",()=>{
     const from=Date.UTC(2026,10,1,4)/1000,to=Date.UTC(2026,10,1,8)/1000;
     expect(resolveBestHourTimestamps(from,to,1,"America/New_York",[0])).toEqual([Date.UTC(2026,10,1,5)/1000]);
     expect(resolveBestHourTimestamps(from,to,1,"America/New_York",[1,2,3,4,5])).toEqual([]);
-  });
   });
 });

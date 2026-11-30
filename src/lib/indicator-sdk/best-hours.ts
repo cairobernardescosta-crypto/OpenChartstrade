@@ -54,6 +54,35 @@ export function analyzeBestHours(candles:readonly CandleData[],config:ImportedIn
 }
 
 export interface BestHoursSnapshot {analysis:BestHoursAnalysis;rows:CandleData[];}
+
+/** Keep only valid, closed 1h candles in chronological order. */
+export function normalizeBestHoursCandles(source:readonly CandleData[],cutoff:number,limit=720):CandleData[] {
+ const unique=new Map<number,CandleData>();
+ for(const candle of source){
+  if(!validMarketBar(candle)||candle.low<=0||candle.time%3600!==0||candle.time+3600>cutoff)continue;
+  unique.set(candle.time,candle);
+ }
+ const bounded=[...unique.values()].sort((a,b)=>a.time-b.time);
+ return bounded.slice(-Math.max(1,Math.floor(limit)));
+}
+
+/** Refuse to draw a ranking that does not belong to the active chart configuration and snapshot. */
+export function isBestHoursRankingValid(
+ analysis:BestHoursAnalysis|undefined,
+ config:Pick<ImportedIndicator,"bestHoursPeriod"|"timezone">,
+ rows:readonly CandleData[],
+):analysis is BestHoursAnalysis {
+ if(!analysis||!rows.length||analysis.insufficient||analysis.period!==config.bestHoursPeriod||analysis.timezone!==config.timezone)return false;
+ if(!Number.isInteger(analysis.minimumObservations)||analysis.minimumObservations<1||!Array.isArray(analysis.hours)||!Array.isArray(analysis.ranking)||analysis.ranking.length===0||analysis.ranking.length>3)return false;
+ const available=new Map(analysis.hours.map(row=>[row.hour,row]));
+ return analysis.ranking.every((row,index)=>{
+  const source=available.get(row.hour);
+  if(!Number.isInteger(row.hour)||row.hour<0||row.hour>23||!Number.isFinite(row.mean)||row.mean<0||!Number.isInteger(row.observations)||row.observations<analysis.minimumObservations||!Number.isInteger(row.observedDays)||row.observedDays<1||typeof row.startLabel!=="string"||typeof row.endLabel!=="string")return false;
+  if(!source||source.mean!==row.mean||source.observations!==row.observations||source.startLabel!==row.startLabel||source.endLabel!==row.endLabel)return false;
+  if(index>0){const previous=analysis.ranking[index-1]!;if(previous.mean<row.mean)return false;if(previous.mean===row.mean&&previous.observedDays<row.observedDays)return false;if(previous.mean===row.mean&&previous.observedDays===row.observedDays&&previous.hour>row.hour)return false;}
+  return true;
+ });
+}
 const sharedBestHours=new Map<string,{expiresAt:number;promise:Promise<BestHoursSnapshot>}>();
 /** Deduplicates identical linked-chart fetches and analysis while keeping the cache bounded. */
 export function loadBestHoursSnapshot(
@@ -65,7 +94,7 @@ export function loadBestHoursSnapshot(
 ):Promise<BestHoursSnapshot>{
  const now=Date.now(),cached=sharedBestHours.get(key);
  if(cached&&cached.expiresAt>now)return cached.promise;
- const promise=load().then(source=>{const rows=[...source];return {analysis:analyzeBestHours(rows,config,period,cutoff),rows};});
+ const promise=load().then(source=>{const rows=normalizeBestHoursCandles(source,cutoff);return {analysis:analyzeBestHours(rows,config,period,cutoff),rows};});
  const entry={expiresAt:now+45_000,promise};sharedBestHours.set(key,entry);
  while(sharedBestHours.size>32){const oldest=sharedBestHours.keys().next().value;if(oldest===undefined)break;sharedBestHours.delete(oldest);}
  void promise.catch(()=>{if(sharedBestHours.get(key)===entry)sharedBestHours.delete(key);});
