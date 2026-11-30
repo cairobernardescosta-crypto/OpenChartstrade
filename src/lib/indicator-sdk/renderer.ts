@@ -48,15 +48,14 @@ export class SessionCandlePrimitive extends PluginBase {
   }
   paneViews():readonly ISeriesPrimitivePaneView[]{return [this.view];}
   private draw(target:CanvasRenderingTarget2D) {
-    const r=this.range;if(!r)return;
+    const r=this.range;
     const scale=this.chart.timeScale();
-    const data=this.replayData??this.series.data(); const last=data[data.length-1]; if(!last)return;
-    const xLast=scale.timeToCoordinate(last.time);if(xLast===null)return;
+    const data=this.replayData??this.series.data();
+    const last=data[data.length-1];
+    if(!last)return;
+    const xLast=scale.timeToCoordinate(last.time);
     const xPrev=data.length>1?scale.timeToCoordinate(data[data.length-2]!.time):null;
-    const step=xPrev===null?6:Math.max(1,xLast-xPrev);
-    const rangeLast=[...data].reverse().find(b=>typeof b.time==="number"&&b.time>=r.start&&b.time<r.end);
-    const rangeLastX=rangeLast?scale.timeToCoordinate(rangeLast.time):null;
-    const yO=this.series.priceToCoordinate(r.open), yC=this.series.priceToCoordinate(r.close), yH=this.series.priceToCoordinate(r.high), yL=this.series.priceToCoordinate(r.low);
+    const step=xLast===null||xPrev===null?6:Math.max(1,xLast-xPrev);
     const numericData=data.flatMap(bar=>typeof bar.time==="number"?[{time:bar.time}]:[]);
     const coordinateStepSeconds=this.independentData?this.independentSeconds:this.sourceSeconds;
     const timeX=(t:number)=>{
@@ -73,54 +72,98 @@ export class SessionCandlePrimitive extends PluginBase {
       if(t>lastNumeric.time){const lastX=scale.timeToCoordinate(lastNumeric.time as Time);return lastX===null?null:lastX+(t-lastNumeric.time)/coordinateStepSeconds*step;}
       return null;
     };
+    const firstTime=numericData[0]?.time;
+    const lastTime=numericData[numericData.length-1]?.time;
     target.useMediaCoordinateSpace(({context:ctx,mediaSize})=>{
-      const closeX=timeX(r.sessionEnd??r.end);
-      const anchorX=rangeLastX??(this.independentData?timeX(this.independentData[this.independentData.length-1]?.time??r.start):null);
-      const projected=anchorX===null?null:projectedCandleX(anchorX,step,this.config.offset,this.config.width,mediaSize.width,closeX);
-      const x=projected??Math.min(mediaSize.width-this.config.width/2-2,Math.max(this.config.width/2+2,anchorX??xLast));
-      const showProjected=projected!==null||anchorX!==null;
       const line=(x1:number,y1:number,x2:number,y2:number,dash:number[]=[])=>{ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
-      ctx.save();ctx.globalAlpha=this.config.opacity;ctx.lineWidth=this.config.lineWidth;ctx.strokeStyle=this.config.lineColor;
-      const start=timeX(r.sessionStart??r.start),end=closeX,rangeStart=timeX(r.start),hi=timeX(r.highTime),lo=timeX(r.lowTime);
-      if(start!==null){if(this.config.showOpen)line(start,0,start,mediaSize.height);if(this.config.showOpenPrice&&rangeStart!==null&&yO!==null)line(rangeStart,yO,x,yO,[6,4]);}
-      if(this.config.showClose&&end!==null){const visibleEnd=Math.max(0,Math.min(mediaSize.width-1,end));line(visibleEnd,0,visibleEnd,mediaSize.height,end!==visibleEnd?[3,4]:[]);if(end!==visibleEnd&&this.config.showLabels){ctx.fillStyle=this.config.lineColor;ctx.font="10px sans-serif";ctx.textAlign=end>visibleEnd?"right":"left";ctx.fillText(this.config.close+(end>visibleEnd?" ›":" ‹"),end>visibleEnd?visibleEnd-4:visibleEnd+4,12);}}
-      if(this.config.showHighLow&&showProjected){if(hi!==null&&yH!==null)line(hi,yH,x,yH);if(lo!==null&&yL!==null)line(lo,yL,x,yL);}
-      ctx.strokeStyle=r.close>=r.open?this.config.color:this.config.downColor;ctx.fillStyle=ctx.strokeStyle;
-      if(showProjected&&this.config.showCandle&&this.config.showWicks&&yH!==null&&yL!==null)line(x,yH,x,yL);
-      if(showProjected&&this.config.showCandle&&yO!==null&&yC!==null)ctx.fillRect(x-this.config.width/2,Math.min(yO,yC),this.config.width,Math.max(1,Math.abs(yO-yC)));
-      if(showProjected&&this.config.showLabels){const label=sessionPeriodLabel(this.config)+(r.closed?"":" · partial");ctx.font="11px sans-serif";ctx.textAlign="center";if(yH!==null)ctx.fillText(label,x,yH-7);if(yL!==null)ctx.fillText(label,x,yL+14);}
-      if(this.config.bestHoursEnabled&&this.bestHours){
-        const ranked=this.bestHours.ranking.slice(0,this.config.bestHoursCount);
-        const sessionStart=r.sessionStart??r.start,sessionEnd=r.sessionEnd??r.end;
-        const cacheKey=JSON.stringify([sessionStart,sessionEnd,this.config.timezone,ranked.map(row=>[row.hour,row.startLabel,row.endLabel,row.mean])]);
-        if(cacheKey!==this.bestHourCacheKey){
-          this.bestHourCacheKey=cacheKey;
-          const seen=new Set<number>();
-          this.bestHourCache=ranked.flatMap((row,index)=>resolveBestHourTimestamps(sessionStart,sessionEnd,row.hour,this.config.timezone).flatMap(time=>{
-            if(seen.has(time))return [];
-            seen.add(time);
-            return [{hour:row.hour,time,startLabel:row.startLabel,endLabel:row.endLabel,mean:row.mean,rank:index+1}];
-          }));
-        }
-        ctx.strokeStyle=this.config.bestHoursLineColor;ctx.fillStyle=this.config.bestHoursLineColor;
-        ctx.lineWidth=this.config.bestHoursLineWidth;ctx.globalAlpha=this.config.bestHoursOpacity;
-        const dash=this.config.bestHoursLineStyle==="dotted"?[2,3]:this.config.bestHoursLineStyle==="dashed"?[6,4]:[];
-        for(const result of this.bestHourCache){
-          const markerX=timeX(result.time);if(markerX===null)continue;
-          const future=typeof last.time==="number"&&result.time>last.time;
-          if(!future&&(markerX<0||markerX>mediaSize.width))continue;
-          const visibleX=Math.max(0,Math.min(mediaSize.width-1,markerX));
-          line(visibleX,0,visibleX,mediaSize.height,dash);
-          if(this.config.bestHoursLabels){
-            ctx.font="10px sans-serif";
-            const align=visibleX>mediaSize.width*0.72?"right":"left";
-            ctx.textAlign=align;
-            const labelX=align==="right"?visibleX-4:visibleX+4;
-            ctx.fillText(`${result.startLabel}–${result.endLabel} | ${result.rank}º | ${result.mean.toFixed(2)}% | ${this.bestHours.period}d`,labelX,12+(result.rank-1)*12);
-          }
-        }
+      if(r)this.drawSessionCandle(ctx,mediaSize,r,data,timeX,step,xLast,line);
+      if(this.config.bestHoursEnabled&&this.bestHours&&firstTime!==undefined&&lastTime!==undefined){
+        const markers=this.resolveBestHoursMarkers(firstTime,lastTime+Math.max(1,coordinateStepSeconds));
+        this.drawBestHoursLines(ctx,mediaSize,markers,line);
+        if(this.config.bestHoursLabels)this.drawBestHoursLabels(ctx,mediaSize,markers);
       }
-      ctx.restore();
     });
   }
-}
+
+  private drawSessionCandle(
+    ctx:CanvasRenderingContext2D,
+    mediaSize:{width:number;height:number},
+    r:SessionRange,
+    data:readonly import("lightweight-charts").CandlestickData<Time>[],
+    timeX:(time:number)=>number|null,
+    step:number,
+    xLast:number|null,
+    line:(x1:number,y1:number,x2:number,y2:number,dash?:number[])=>void,
+  ) {
+    const scale=this.chart.timeScale();
+    const rangeLast=[...data].reverse().find(bar=>typeof bar.time==="number"&&bar.time>=r.start&&bar.time<r.end);
+    const rangeLastX=rangeLast?scale.timeToCoordinate(rangeLast.time):null;
+    const yO=this.series.priceToCoordinate(r.open),yC=this.series.priceToCoordinate(r.close);
+    const yH=this.series.priceToCoordinate(r.high),yL=this.series.priceToCoordinate(r.low);
+    const closeX=timeX(r.sessionEnd??r.end);
+    const anchorX=rangeLastX??(this.independentData?timeX(this.independentData[this.independentData.length-1]?.time??r.start):null);
+    const projected=anchorX===null?null:projectedCandleX(anchorX,step,this.config.offset,this.config.width,mediaSize.width,closeX);
+    const x=projected??Math.min(mediaSize.width-this.config.width/2-2,Math.max(this.config.width/2+2,anchorX??xLast??0));
+    const showProjected=projected!==null||anchorX!==null;
+    ctx.save();ctx.globalAlpha=this.config.opacity;ctx.lineWidth=this.config.lineWidth;ctx.strokeStyle=this.config.lineColor;
+    const start=timeX(r.sessionStart??r.start),rangeStart=timeX(r.start),hi=timeX(r.highTime),lo=timeX(r.lowTime);
+    if(start!==null){if(this.config.showOpen)line(start,0,start,mediaSize.height);if(this.config.showOpenPrice&&rangeStart!==null&&yO!==null)line(rangeStart,yO,x,yO,[6,4]);}
+    if(this.config.showClose&&closeX!==null){const visibleEnd=Math.max(0,Math.min(mediaSize.width-1,closeX));line(visibleEnd,0,visibleEnd,mediaSize.height,closeX!==visibleEnd?[3,4]:[]);if(closeX!==visibleEnd&&this.config.showLabels){ctx.fillStyle=this.config.lineColor;ctx.font="10px sans-serif";ctx.textAlign=closeX>visibleEnd?"right":"left";ctx.fillText(this.config.close+(closeX>visibleEnd?" ›":" ‹"),closeX>visibleEnd?visibleEnd-4:visibleEnd+4,12);}}
+    if(this.config.showHighLow&&showProjected){if(hi!==null&&yH!==null)line(hi,yH,x,yH);if(lo!==null&&yL!==null)line(lo,yL,x,yL);}
+    ctx.strokeStyle=r.close>=r.open?this.config.color:this.config.downColor;ctx.fillStyle=ctx.strokeStyle;
+    if(showProjected&&this.config.showCandle&&this.config.showWicks&&yH!==null&&yL!==null)line(x,yH,x,yL);
+    if(showProjected&&this.config.showCandle&&yO!==null&&yC!==null)ctx.fillRect(x-this.config.width/2,Math.min(yO,yC),this.config.width,Math.max(1,Math.abs(yO-yC)));
+    if(showProjected&&this.config.showLabels){const label=sessionPeriodLabel(this.config)+(r.closed?"":" · partial");ctx.font="11px sans-serif";ctx.textAlign="center";if(yH!==null)ctx.fillText(label,x,yH-7);if(yL!==null)ctx.fillText(label,x,yL+14);}
+    ctx.restore();
+  }
+
+  private resolveBestHoursMarkers(firstTime:number,lastTime:number) {
+    const ranked=this.bestHours?.ranking.slice(0,this.config.bestHoursCount)??[];
+    const cacheKey=JSON.stringify([firstTime,lastTime,this.config.timezone,ranked.map(row=>[row.hour,row.startLabel,row.endLabel,row.mean])]);
+    if(cacheKey!==this.bestHourCacheKey){
+      this.bestHourCacheKey=cacheKey;
+      const seen=new Set<number>();
+      this.bestHourCache=ranked.flatMap((row,index)=>resolveBestHourTimestamps(firstTime,lastTime,row.hour,this.config.timezone).flatMap(time=>{
+        if(seen.has(time))return [];
+        seen.add(time);
+        return [{hour:row.hour,time,startLabel:row.startLabel,endLabel:row.endLabel,mean:row.mean,rank:index+1}];
+      }));
+    }
+    return this.bestHourCache;
+  }
+
+  private drawBestHoursLines(
+    ctx:CanvasRenderingContext2D,
+    mediaSize:{width:number;height:number},
+    markers:readonly {time:number}[],
+    line:(x1:number,y1:number,x2:number,y2:number,dash?:number[])=>void,
+  ) {
+    ctx.save();ctx.strokeStyle=this.config.bestHoursLineColor;
+    ctx.lineWidth=this.config.bestHoursLineWidth;ctx.globalAlpha=this.config.bestHoursOpacity;
+    const dash=this.config.bestHoursLineStyle==="dotted"?[2,3]:this.config.bestHoursLineStyle==="dashed"?[6,4]:[];
+    for(const marker of markers){
+      const markerX=this.chart.timeScale().timeToCoordinate(marker.time as Time);
+      if(markerX===null||markerX<0||markerX>mediaSize.width)continue;
+      line(markerX,0,markerX,mediaSize.height,dash);
+    }
+    ctx.restore();
+  }
+
+  private drawBestHoursLabels(
+    ctx:CanvasRenderingContext2D,
+    mediaSize:{width:number;height:number},
+    markers:readonly {time:number;startLabel:string;endLabel:string;mean:number;rank:number}[],
+  ) {
+    ctx.save();ctx.fillStyle=this.config.bestHoursLineColor;ctx.globalAlpha=this.config.bestHoursOpacity;
+    ctx.font="10px sans-serif";
+    for(const marker of markers){
+      const markerX=this.chart.timeScale().timeToCoordinate(marker.time as Time);
+      if(markerX===null||markerX<0||markerX>mediaSize.width)continue;
+      const align=markerX>mediaSize.width*0.72?"right":"left";
+      ctx.textAlign=align;
+      const labelX=align==="right"?markerX-4:markerX+4;
+      ctx.fillText(`${marker.startLabel}–${marker.endLabel} | ${marker.rank}º | ${marker.mean.toFixed(2)}% | ${this.bestHours?.period}d`,labelX,12+(marker.rank-1)*12);
+    }
+    ctx.restore();
+  }
+}\n}\n
