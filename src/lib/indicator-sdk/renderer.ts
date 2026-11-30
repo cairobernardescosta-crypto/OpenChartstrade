@@ -9,7 +9,7 @@ import type {BestHoursAnalysis} from "./best-hours";
 /** Resolve a wall-clock hour to its real timestamp inside the active session.
  * Minute-by-minute lookup respects IANA timezone offsets and naturally skips DST gaps.
  */
-export function resolveBestHourTimestamps(sessionStart:number,sessionEnd:number,hour:number,timezone:string):number[] {
+export function resolveBestHourTimestamps(sessionStart:number,sessionEnd:number,hour:number,timezone:string,days?:readonly number[]):number[] {
   if(!Number.isFinite(sessionStart)||!Number.isFinite(sessionEnd)||sessionEnd<=sessionStart||!Number.isInteger(hour)||hour<0||hour>23)return [];
   let formatter:Intl.DateTimeFormat;
   try{formatter=new Intl.DateTimeFormat("en-GB",{timeZone:timezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});}catch{return [];}
@@ -19,6 +19,8 @@ export function resolveBestHourTimestamps(sessionStart:number,sessionEnd:number,
     const parts=Object.fromEntries(formatter.formatToParts(new Date(timestamp*1000)).map(part=>[part.type,part.value]));
     if(Number(parts.hour)!==hour||Number(parts.minute)!==0)continue;
     const date=String(parts.year)+"-"+String(parts.month)+"-"+String(parts.day);
+    const weekday=new Date(Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day))).getUTCDay();
+    if(days&&!days.includes(weekday))continue;
     if(dates.has(date))continue;
     dates.add(date);matches.push(timestamp);
   }
@@ -123,7 +125,7 @@ export class SessionCandlePrimitive extends PluginBase {
     if(cacheKey!==this.bestHourCacheKey){
       this.bestHourCacheKey=cacheKey;
       const seen=new Set<number>();
-      this.bestHourCache=ranked.flatMap((row,index)=>resolveBestHourTimestamps(firstTime,lastTime,row.hour,this.config.timezone).flatMap(time=>{
+      this.bestHourCache=ranked.flatMap((row,index)=>resolveBestHourTimestamps(firstTime,lastTime,row.hour,this.config.timezone,this.config.days).flatMap(time=>{
         if(seen.has(time))return [];
         seen.add(time);
         return [{hour:row.hour,time,startLabel:row.startLabel,endLabel:row.endLabel,mean:row.mean,rank:index+1}];
