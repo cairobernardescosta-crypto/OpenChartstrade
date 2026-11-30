@@ -79,8 +79,8 @@ export class SessionCandlePrimitive extends PluginBase {
       if(r)this.drawSessionCandle(ctx,mediaSize,r,data,timeX,step,xLast,line);
       if(this.config.bestHoursEnabled&&this.bestHours&&firstTime!==undefined&&lastTime!==undefined){
         const markers=this.resolveBestHoursMarkers(firstTime,lastTime+Math.max(1,coordinateStepSeconds));
-        this.drawBestHoursLines(ctx,mediaSize,markers,line);
-        if(this.config.bestHoursLabels)this.drawBestHoursLabels(ctx,mediaSize,markers);
+        this.drawBestHoursLines(ctx,mediaSize,markers,timeX,line);
+        if(this.config.bestHoursLabels)this.drawBestHoursLabels(ctx,mediaSize,markers,timeX);
       }
     });
   }
@@ -136,13 +136,14 @@ export class SessionCandlePrimitive extends PluginBase {
     ctx:CanvasRenderingContext2D,
     mediaSize:{width:number;height:number},
     markers:readonly {time:number}[],
+    timeX:(time:number)=>number|null,
     line:(x1:number,y1:number,x2:number,y2:number,dash?:number[])=>void,
   ) {
     ctx.save();ctx.strokeStyle=this.config.bestHoursLineColor;
     ctx.lineWidth=this.config.bestHoursLineWidth;ctx.globalAlpha=this.config.bestHoursOpacity;
     const dash=this.config.bestHoursLineStyle==="dotted"?[2,3]:this.config.bestHoursLineStyle==="dashed"?[6,4]:[];
     for(const marker of markers){
-      const markerX=this.chart.timeScale().timeToCoordinate(marker.time as Time);
+      const markerX=timeX(marker.time);
       if(markerX===null||markerX<0||markerX>mediaSize.width)continue;
       line(markerX,0,markerX,mediaSize.height,dash);
     }
@@ -153,6 +154,7 @@ export class SessionCandlePrimitive extends PluginBase {
     ctx:CanvasRenderingContext2D,
     mediaSize:{width:number;height:number},
     markers:readonly {time:number;startLabel:string;endLabel:string;mean:number;rank:number}[],
+    timeX:(time:number)=>number|null,
   ) {
     ctx.save();ctx.fillStyle=this.config.bestHoursLineColor;ctx.globalAlpha=this.config.bestHoursOpacity;
     ctx.font="10px sans-serif";
