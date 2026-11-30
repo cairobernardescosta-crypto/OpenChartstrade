@@ -159,7 +159,7 @@ export class SessionCandlePrimitive extends PluginBase {
     ctx.save();ctx.fillStyle=this.config.bestHoursLineColor;ctx.globalAlpha=this.config.bestHoursOpacity;
     ctx.font="10px sans-serif";
     for(const marker of markers){
-      const markerX=this.chart.timeScale().timeToCoordinate(marker.time as Time);
+      const markerX=timeX(marker.time);
       if(markerX===null||markerX<0||markerX>mediaSize.width)continue;
       const align=markerX>mediaSize.width*0.72?"right":"left";
       ctx.textAlign=align;
