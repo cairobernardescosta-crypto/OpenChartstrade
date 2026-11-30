@@ -48,6 +48,15 @@ function draw(configured:typeof config,bars:CandleData[],sourceSeconds:number){
 }
 
 describe("Best Hours regression protection",()=>{
+  it("draws Best Hours together with a valid session candle",()=>{
+    const day=Date.UTC(2026,0,5)/1000;
+    const bars=[bar(day+8*hour),bar(day+9*hour+30*60),bar(day+10*hour+30*60)];
+    const result=draw(config,bars,60);
+    expect(result.strokes.length).toBeGreaterThan(1);
+    expect(result.strokes.some(stroke=>stroke.color===config.bestHoursLineColor)).toBe(true);
+    expect(result.context.fillText).toHaveBeenCalled();
+  });
+
   it("does not validate a ranking when the available 1h history is incomplete",()=>{
     const cutoff=Date.UTC(2026,0,8,12)/1000;
     const incomplete=[bar(utc(5,10)),bar(utc(6,10))];
