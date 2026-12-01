@@ -153,6 +153,15 @@ export function TradingPage() {
     initialLayout.linkedSource === "secondary" ? "secondary" : "primary",
   );
   const linkingRequestRef = useRef(0);
+  const handleChartSelect = useCallback((scope: "primary" | "secondary") => {
+    setActiveChart(scope);
+    if (!chartsLinked || linkedSource === scope) return;
+    const request = ++linkingRequestRef.current;
+    setLinkedSource(scope);
+    void syncLinkedOverrides(scope).catch(() => {
+      if (linkingRequestRef.current === request) setChartsLinked(false);
+    });
+  }, [chartsLinked, linkedSource]);
   useEffect(() => { if (chartsLinked) void ensureLinkedOverrides(linkedSource); }, [chartsLinked, linkedSource]);
   const secondaryPrefs=useChartPreferences("secondary");
   const focusedPrefs=activeChart==="primary"?chartPrefs:secondaryPrefs;
@@ -204,7 +213,7 @@ export function TradingPage() {
       if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
       if (event.key === "1") {
         event.preventDefault();
-        setActiveChart("primary");
+        handleChartSelect("primary");
         setChartLayout("single");
       } else if (event.key === "2") {
         event.preventDefault();
@@ -213,7 +222,7 @@ export function TradingPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [handleChartSelect]);
 
   const [bottomTab, setBottomTab] = useState<
     "positions" | "orders" | "history" | "journal" | "calendar" | "news"
@@ -380,7 +389,7 @@ export function TradingPage() {
         onTimeframeChange={activeChart === "primary" ? handleTimeframeChange : setSecondaryTimeframe}
         chartLayout={chartLayout}
         onChartLayoutChange={(layout) => {
-          if (layout === "single") setActiveChart("primary");
+          if (layout === "single") handleChartSelect("primary");
           setChartLayout(layout);
         }}
         chartsLinked={chartsLinked}
@@ -447,7 +456,7 @@ export function TradingPage() {
         <div className="relative flex flex-col flex-1 min-w-0">
           {/* Chart Area. Split mode initially mirrors the primary chart configuration. */}
           <div className={`flex-1 min-h-[200px] relative ${chartLayout === "split" ? "grid grid-cols-1 grid-rows-2 md:grid-cols-2 md:grid-rows-1 gap-px bg-border" : ""}`}>
-            <div className={`min-w-0 min-h-0 h-full relative overflow-hidden ${activeChart === "primary" && chartLayout === "split" ? "ring-1 ring-inset ring-primary/50" : ""}`} onPointerDownCapture={() => setActiveChart("primary")}>
+            <div className={`min-w-0 min-h-0 h-full relative overflow-hidden ${activeChart === "primary" && chartLayout === "split" ? "ring-1 ring-inset ring-primary/50" : ""}`} onPointerDownCapture={() => handleChartSelect("primary")}>
             <ChartPanel
               candles={replayCandles ?? candles ?? []}
               selectedSymbol={selectedSymbol}
@@ -485,7 +494,7 @@ export function TradingPage() {
             />
             </div>
             {chartLayout === "split" && (
-              <div className={`flex min-w-0 min-h-0 flex-col overflow-hidden bg-background ${activeChart === "secondary" ? "ring-1 ring-inset ring-primary/50" : ""}`} onPointerDownCapture={() => setActiveChart("secondary")}>
+              <div className={`flex min-w-0 min-h-0 flex-col overflow-hidden bg-background ${activeChart === "secondary" ? "ring-1 ring-inset ring-primary/50" : ""}`} onPointerDownCapture={() => handleChartSelect("secondary")}>
                 <div className="relative min-h-0 flex-1 overflow-hidden">
                   <ChartPanel
                     key="secondary"
