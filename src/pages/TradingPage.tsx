@@ -153,15 +153,21 @@ export function TradingPage() {
     initialLayout.linkedSource === "secondary" ? "secondary" : "primary",
   );
   const linkingRequestRef = useRef(0);
+  const linkingIntentRef = useRef(chartsLinked);
   const handleChartSelect = useCallback((scope: "primary" | "secondary") => {
     setActiveChart(scope);
-    if (!chartsLinked || linkedSource === scope) return;
+    if (!linkingIntentRef.current || linkedSource === scope) return;
     const request = ++linkingRequestRef.current;
     setLinkedSource(scope);
-    void syncLinkedOverrides(scope).catch(() => {
-      if (linkingRequestRef.current === request) setChartsLinked(false);
+    void syncLinkedOverrides(scope).then(() => {
+      if (linkingRequestRef.current === request && linkingIntentRef.current) setChartsLinked(true);
+    }).catch(() => {
+      if (linkingRequestRef.current === request) {
+        linkingIntentRef.current = false;
+        setChartsLinked(false);
+      }
     });
-  }, [chartsLinked, linkedSource]);
+  }, [linkedSource]);
   useEffect(() => { if (chartsLinked) void ensureLinkedOverrides(linkedSource); }, [chartsLinked, linkedSource]);
   const secondaryPrefs=useChartPreferences("secondary");
   const focusedPrefs=activeChart==="primary"?chartPrefs:secondaryPrefs;
@@ -395,6 +401,7 @@ export function TradingPage() {
         chartsLinked={chartsLinked}
         onChartsLinkedChange={(linked) => {
           const request = ++linkingRequestRef.current;
+          linkingIntentRef.current = linked;
           if (linked) {
             setLinkedSource(activeChart);
             void syncLinkedOverrides(activeChart).then(() => {
