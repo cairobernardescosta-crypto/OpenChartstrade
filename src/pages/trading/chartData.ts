@@ -4,14 +4,13 @@ import type { Candle } from "../../services/schemas.ts";
 import { candleTimeSeconds, isValidOhlcv } from "../../lib/market-data/candle-integrity.ts";
 
 type CandleRow = CandlestickData<Time> & { volume: number };
-export type VisualCandleGapMark = { time: Time; direction: "up" | "down"; gap: number };
 
 export function applyMinimalVisualCandleCorrection(
   candles: readonly CandlestickData<Time>[],
   enabled: boolean,
   windowSeconds = 18 * 60 * 60,
-): { candles: CandlestickData<Time>[]; adjusted: number; marks: VisualCandleGapMark[] } {
-  if (!enabled || candles.length < 3) return { candles: candles as CandlestickData<Time>[], adjusted: 0, marks: [] };
+): { candles: CandlestickData<Time>[]; adjusted: number } {
+  if (!enabled || candles.length < 3) return { candles: candles as CandlestickData<Time>[], adjusted: 0 };
 
   const latestTime = Number(candles[candles.length - 1]?.time);
   const windowStart = latestTime - windowSeconds;
@@ -26,7 +25,7 @@ export function applyMinimalVisualCandleCorrection(
   // Compare every open with the previous close to identify detached candle
   // bodies, including small gaps that the earlier full-range check missed.
   // Estimates affect display only; source OHLC and indicators stay intact.
-  for (let index = 1; index < candles.length - 1; index += 1) {
+  for (let index = 1; index < candles.length; index += 1) {
     const current = candles[index]!;
     if (Number(current.time) < windowStart) continue;
     const previous = candles[index - 1]!;
@@ -43,13 +42,9 @@ export function applyMinimalVisualCandleCorrection(
       open: anchor,
       high: Math.max(Number(current.high), anchor),
       low: Math.min(Number(current.low), Number(current.open), anchor),
-      color: "#c89b42",
-      borderColor: "#f1c46b",
-      wickColor: "#f1c46b",
     };
   }
-  const marks = selected.map(({ index, gap }) => ({ time: candles[index]!.time, direction: gap > 0 ? "up" as const : "down" as const, gap: Math.abs(gap) }));
-  return { candles: selected.length > 0 ? corrected : candles as CandlestickData<Time>[], adjusted: selected.length, marks };
+  return { candles: selected.length > 0 ? corrected : candles as CandlestickData<Time>[], adjusted: selected.length };
 }
 
 function toCandleRow(candle: Candle): CandleRow {

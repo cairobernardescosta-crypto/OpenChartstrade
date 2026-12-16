@@ -364,6 +364,8 @@ interface RtCtx {
   series: ISeriesApi<"Candlestick">;
   volume: ISeriesApi<"Histogram"> | null;
   lastCandle: Ref<CandlestickData<Time> | null>;
+  correctionAnchor: Ref<{ time: number; price: number } | null>;
+  candleCorrectionEnabled: boolean;
   liveCandleTs: Ref<number>;
   legendVol: Ref<number>;
   gapAt: Ref<number>;
@@ -375,6 +377,39 @@ interface RtCtx {
   symbol: string;
   qc: ReturnType<typeof useQueryClient>;
   setLegend: Dispatch<SetStateAction<OhlcvLegend | null>>;
+  noteVisualCorrection: () => void;
+}
+
+function applyLiveVisualCorrection(
+  bar: CandlestickData<Time>,
+  previous: CandlestickData<Time> | null,
+  ctx: RtCtx,
+): CandlestickData<Time> {
+  if (!ctx.candleCorrectionEnabled) {
+    ctx.correctionAnchor.current = null;
+    return bar;
+  }
+  const time = Number(bar.time);
+  const cached = ctx.correctionAnchor.current;
+  let anchor = cached?.time === time ? cached.price : null;
+  if (anchor === null && previous && time > Number(previous.time)) {
+    const priorClose = Number(previous.close);
+    const gap = Number(bar.open) - priorClose;
+    const typicalRange = Math.max(0, Number(previous.high) - Number(previous.low));
+    const threshold = Math.max(typicalRange * 0.08, Math.abs(priorClose) * 0.000002);
+    if (Math.abs(gap) > threshold) {
+      anchor = priorClose;
+      ctx.correctionAnchor.current = { time, price: anchor };
+    }
+  }
+  if (anchor === null) return bar;
+  ctx.noteVisualCorrection();
+  return {
+    ...bar,
+    open: anchor,
+    high: Math.max(Number(bar.high), Number(bar.open), anchor),
+    low: Math.min(Number(bar.low), Number(bar.open), anchor),
+  };
 }
 
 function intervalSecOf(tf: Timeframe): number {
@@ -431,7 +466,8 @@ function applyServerCandle(live: LiveCandleData, ctx: RtCtx): void {
     requestGapRefetch(ctx.gapAt, ctx.qc, ctx.symbol, ctx.timeframe);
     return;
   }
-  if (ts - (ctx.lastCandle.current.time as number) > intervalSecOf(ctx.timeframe) * 1.5) {
+  const previous = ctx.lastCandle.current;
+  if (ts - (previous.time as number) > intervalSecOf(ctx.timeframe) * 1.5) {
     requestGapRefetch(ctx.gapAt, ctx.qc, ctx.symbol, ctx.timeframe);
   }
   const bar: CandlestickData<Time> = {
@@ -443,13 +479,14 @@ function applyServerCandle(live: LiveCandleData, ctx: RtCtx): void {
   };
   ctx.lastCandle.current = bar;
   ctx.liveCandleTs.current = toUnixMs(live.timestamp);
+  const displayBar = applyLiveVisualCorrection(bar, previous, ctx);
   try {
-    ctx.series.update(bar);
+    ctx.series.update(displayBar);
   } catch {
     /* timestamp older than series — safe to ignore */
   }
   paintServerVolume(live, ts as Time, ctx);
-  ctx.setLegend(candleToLegend(bar, live.volume || 0));
+  ctx.setLegend(candleToLegend(displayBar, live.volume || 0));
 }
 
 // Build the tick-smoothed bar for the current bucket (continuation or fresh).
@@ -517,14 +554,15 @@ function applyTick(tick: TickData, ctx: RtCtx): void {
   const bar = buildTickBar(prev, isContinuation, bucketTime, mid, ctx);
   if (!bar) return;
   ctx.lastCandle.current = bar;
+  const displayBar = applyLiveVisualCorrection(bar, prev, ctx);
   try {
-    ctx.series.update(bar);
+    ctx.series.update(displayBar);
   } catch {
     /* safe to ignore */
   }
   paintTickVolume(bar, isContinuation, bucketTime, ctx);
   ctx.setLegend((prevLegend) => ({
-    ...candleToLegend(bar, 0),
+    ...candleToLegend(displayBar, 0),
     v: isContinuation ? (prevLegend?.v ?? 0) : 0,
   }));
 }
@@ -668,8 +706,9 @@ function reapplyLive(live: LiveCandleData | undefined, ctx: RtCtx): void {
   if (!live) return;
   const bar = liveBarFrom(live);
   if (!bar) return;
+  const displayBar = applyLiveVisualCorrection(bar, ctx.lastCandle.current, ctx);
   try {
-    ctx.series.update(bar);
+    ctx.series.update(displayBar);
   } catch {
     /* safe to ignore */
   }
@@ -689,8 +728,9 @@ function replayBufferedLive(
   if (Number.isNaN(liveTs) || liveTs <= 0 || liveTs < lastHistBarSec) return;
   const liveBar = liveBarFrom(buffered);
   if (!liveBar) return;
+  const displayBar = applyLiveVisualCorrection(liveBar, ctx.lastCandle.current, ctx);
   try {
-    ctx.series.update(liveBar);
+    ctx.series.update(displayBar);
     ctx.lastCandle.current = liveBar;
     ctx.liveCandleTs.current = toUnixMs(buffered.timestamp);
   } catch {
@@ -1187,6 +1227,7 @@ export function ChartPanel({
     emptyWindows: 0,
   });
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const candleCorrectionAnchorRef = useRef<{ time: number; price: number } | null>(null);
   const priceLineRef = useRef<IPriceLine[]>([]);
   const drawingManagerRef = useRef<DrawingToolsManager | null>(null);
   // Current timeframe mirrored in a ref so the persistent chart's history
@@ -1376,7 +1417,7 @@ export function ChartPanel({
     return extra.length === 0 && repairs.length === 0 ? candles : [...extra, ...candles, ...repairs];
   }, [historicalExtra, candleRepairExtra, candles, selectedSymbol, timeframe]);
   const { chartData, volumeData } = useChartData(allCandles, colors);
-  const { candles: displayChartData, adjusted: visuallyAdjustedCandles, marks: visualGapMarks } = useMemo(
+  const { candles: displayChartData, adjusted: visuallyAdjustedCandles } = useMemo(
     () => applyMinimalVisualCandleCorrection(chartData, chartPrefs.candleCorrectionEnabled),
     [chartData, chartPrefs.candleCorrectionEnabled],
   );
@@ -1405,7 +1446,7 @@ export function ChartPanel({
         gaps.length > 0
           ? `${gaps.length} lacuna(s) de tempo; ${visuallyAdjustedCandles} abertura(s) estimada(s).`
           : visuallyAdjustedCandles > 0
-            ? `${visuallyAdjustedCandles} abertura(s) estimada(s) em âmbar. Gaps: ${visualGapMarks.slice(-5).map((mark) => `${new Date(Number(mark.time) * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} ${mark.direction === "up" ? "+" : "−"}${mark.gap.toFixed(2)}`).join(" · ")}. Indicadores usam OHLC original.`
+            ? "Ajuste visual ligado. Desative o corretor para comparar com as velas originais."
             : "Histórico das últimas 18 horas conferido; nenhuma lacuna de tempo ou salto relevante encontrado.",
       );
       return;
@@ -1456,7 +1497,7 @@ export function ChartPanel({
           gaps.length > 0
             ? `${gaps.length} lacuna(s) de tempo detectada(s); a fonte não retornou candles para esses horários.`
             : visuallyAdjustedCandles > 0
-              ? `${visuallyAdjustedCandles} abertura(s) estimada(s) em âmbar. Gaps: ${visualGapMarks.slice(-5).map((mark) => `${new Date(Number(mark.time) * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} ${mark.direction === "up" ? "+" : "−"}${mark.gap.toFixed(2)}`).join(" · ")}.`
+              ? "Ajuste visual ligado. Desative o corretor para comparar com as velas originais."
               : "Histórico conferido; a fonte não enviou candles novos e não há lacunas de tempo.",
         );
       }
@@ -1468,7 +1509,7 @@ export function ChartPanel({
         setCandleRepairCycle((cycle) => cycle + 1);
       }
     });
-  }, [allCandles, chartData, visuallyAdjustedCandles, visualGapMarks, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
+  }, [allCandles, chartData, visuallyAdjustedCandles, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
 
   const {
     newsConfig,
@@ -1574,16 +1615,6 @@ export function ChartPanel({
     const series = candleSeriesRef.current;
     if (!series) return;
     const markers: SeriesMarker<Time>[] = [];
-    for (const gap of visualGapMarks) {
-      markers.push({
-        time: gap.time,
-        position: gap.direction === "up" ? "aboveBar" : "belowBar",
-        shape: gap.direction === "up" ? "arrowDown" : "arrowUp",
-        color: "#f1c46b",
-        text: `${gap.direction === "up" ? "+" : "−"}${gap.gap.toFixed(2)}`,
-        size: 0.7,
-      });
-    }
     for (const ev of replayTradeEvents ?? []) {
       const marker = buildReplayMarker(ev, timeframe);
       if (marker) markers.push(marker);
@@ -1593,7 +1624,7 @@ export function ChartPanel({
     return () => {
       series.setMarkers([]);
     };
-  }, [replayTradeEvents, timeframe, visualGapMarks, chartEpoch]);
+  }, [replayTradeEvents, timeframe, chartEpoch]);
 
   // ── Candle close countdown timer ───────────────────────────
   // Daily and weekly bars get no countdown; that is decided when rendering the
@@ -1841,6 +1872,7 @@ export function ChartPanel({
       // Clear per-chart state so it doesn't bleed into the recreated chart
       // (theme toggle also destroys/recreates the chart instance).
       lastCandleRef.current = null;
+      candleCorrectionAnchorRef.current = null;
       legendVolRef.current = 0;
       liveCandleTsRef.current = 0;
       loadMoreRef.current = {
@@ -1960,6 +1992,8 @@ export function ChartPanel({
       series,
       volume: volumeSeriesRef.current,
       lastCandle: lastCandleRef,
+      correctionAnchor: candleCorrectionAnchorRef,
+      candleCorrectionEnabled: chartPrefs.candleCorrectionEnabled,
       liveCandleTs: liveCandleTsRef,
       legendVol: legendVolRef,
       gapAt: lastGapRefetchAtRef,
@@ -1971,8 +2005,14 @@ export function ChartPanel({
       symbol: selectedSymbol,
       qc: queryClient,
       setLegend,
+      noteVisualCorrection: () => {
+        const view = `${selectedSymbol}:${timeframe}`;
+        setCandleCorrectionStatus((current) => current.view === view && current.phase === "estimated"
+          ? current
+          : { view, phase: "estimated", message: "Novo candle estimado visualmente. Desative o corretor para comparar." });
+      },
     }),
-    [colors, timeframe, selectedSymbol, queryClient],
+    [colors, timeframe, selectedSymbol, queryClient, chartPrefs.candleCorrectionEnabled],
   );
 
   // Keep latest live candle in a ref (avoids stale closure in setData effect)
@@ -1996,6 +2036,14 @@ export function ChartPanel({
     // sync around it would buy nothing but risk.
     // eslint-disable-next-line react-hooks/immutability
     lastCandleRef.current = chartData[chartData.length - 1] ?? null;
+    const rawLast = chartData[chartData.length - 1];
+    const shownLast = displayChartData[displayChartData.length - 1];
+    candleCorrectionAnchorRef.current = chartPrefs.candleCorrectionEnabled
+      && rawLast && shownLast
+      && Number(rawLast.time) === Number(shownLast.time)
+      && Number(rawLast.open) !== Number(shownLast.open)
+      ? { time: Number(rawLast.time), price: Number(shownLast.open) }
+      : null;
     setLegend(legendFromSeries(chartData, volumeData));
 
     const buffered = latestLiveCandleRef.current;
