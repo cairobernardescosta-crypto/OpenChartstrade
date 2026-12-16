@@ -4,13 +4,14 @@ import type { Candle } from "../../services/schemas.ts";
 import { candleTimeSeconds, isValidOhlcv } from "../../lib/market-data/candle-integrity.ts";
 
 type CandleRow = CandlestickData<Time> & { volume: number };
+export type VisualCandleGapMark = { time: Time; direction: "up" | "down"; gap: number };
 
 export function applyMinimalVisualCandleCorrection(
   candles: readonly CandlestickData<Time>[],
   enabled: boolean,
   windowSeconds = 18 * 60 * 60,
-): { candles: CandlestickData<Time>[]; adjusted: number } {
-  if (!enabled || candles.length < 3) return { candles: candles as CandlestickData<Time>[], adjusted: 0 };
+): { candles: CandlestickData<Time>[]; adjusted: number; marks: VisualCandleGapMark[] } {
+  if (!enabled || candles.length < 3) return { candles: candles as CandlestickData<Time>[], adjusted: 0, marks: [] };
 
   const latestTime = Number(candles[candles.length - 1]?.time);
   const windowStart = latestTime - windowSeconds;
@@ -18,40 +19,37 @@ export function applyMinimalVisualCandleCorrection(
   const ranges = recent.slice(-120).map((candle) => Math.max(0, candle.high - candle.low)).filter((range) => range > 0).sort((a, b) => a - b);
   const typicalRange = ranges.length ? ranges[Math.floor(ranges.length / 2)]! : Math.abs(Number(candles[candles.length - 1]!.close)) * 0.0001;
   const referencePrice = Math.abs(Number(candles[candles.length - 1]!.close));
-  const jumpThreshold = Math.max(typicalRange * 0.25, referencePrice * 0.00001);
+  const jumpThreshold = Math.max(typicalRange * 0.08, referencePrice * 0.000002);
   const corrected = [...candles];
   const candidates: Array<{ index: number; gap: number; anchor: number }> = [];
 
-  // Detect detached candles whose full range does not touch the previous close.
-  // Preserve the real open/close body and extend only the estimated wick to
-  // bridge the visual gap. Source OHLC and indicator calculations stay intact.
+  // Compare every open with the previous close to identify detached candle
+  // bodies, including small gaps that the earlier full-range check missed.
+  // Estimates affect display only; source OHLC and indicators stay intact.
   for (let index = 1; index < candles.length - 1; index += 1) {
     const current = candles[index]!;
     if (Number(current.time) < windowStart) continue;
     const previous = candles[index - 1]!;
     const previousClose = Number(previous.close);
-    const candleLow = Number(current.low);
-    const candleHigh = Number(current.high);
-    const gapUp = candleLow - previousClose;
-    const gapDown = previousClose - candleHigh;
-    if (gapUp > jumpThreshold) candidates.push({ index, gap: gapUp, anchor: previousClose });
-    else if (gapDown > jumpThreshold) candidates.push({ index, gap: gapDown, anchor: previousClose });
+    const gap = Number(current.open) - previousClose;
+    if (Math.abs(gap) > jumpThreshold) candidates.push({ index, gap, anchor: previousClose });
   }
-  // Keep the experiment subtle: mark at most the 12 strongest detached candles.
-  candidates.sort((a, b) => b.gap - a.gap);
-  const selected = candidates.slice(0, 12);
+  // Mark more gaps while keeping chart annotations and render cost bounded.
+  const selected = candidates.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 48).sort((a, b) => a.index - b.index);
   for (const { index, anchor } of selected) {
     const current = candles[index]!;
     corrected[index] = {
       ...current,
+      open: anchor,
       high: Math.max(Number(current.high), anchor),
-      low: Math.min(Number(current.low), anchor),
+      low: Math.min(Number(current.low), Number(current.open), anchor),
       color: "#c89b42",
       borderColor: "#f1c46b",
       wickColor: "#f1c46b",
     };
   }
-  return { candles: selected.length > 0 ? corrected : candles as CandlestickData<Time>[], adjusted: selected.length };
+  const marks = selected.map(({ index, gap }) => ({ time: candles[index]!.time, direction: gap > 0 ? "up" as const : "down" as const, gap: Math.abs(gap) }));
+  return { candles: selected.length > 0 ? corrected : candles as CandlestickData<Time>[], adjusted: selected.length, marks };
 }
 
 function toCandleRow(candle: Candle): CandleRow {

@@ -248,7 +248,7 @@ function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferen
       />
       <ToggleRow
         label="Candle corrector"
-        hint="Detached candles get an amber estimated wick to the previous close. Open, close and indicators stay unchanged."
+        hint="Marks up to 48 detached opens in amber; each gap gets a labeled chart marker. The display aligns open to the prior close; indicators use original OHLC."
         checked={prefs.candleCorrectionEnabled}
         onChange={(v) => set({ candleCorrectionEnabled: v })}
       />

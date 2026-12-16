@@ -1376,7 +1376,7 @@ export function ChartPanel({
     return extra.length === 0 && repairs.length === 0 ? candles : [...extra, ...candles, ...repairs];
   }, [historicalExtra, candleRepairExtra, candles, selectedSymbol, timeframe]);
   const { chartData, volumeData } = useChartData(allCandles, colors);
-  const { candles: displayChartData, adjusted: visuallyAdjustedCandles } = useMemo(
+  const { candles: displayChartData, adjusted: visuallyAdjustedCandles, marks: visualGapMarks } = useMemo(
     () => applyMinimalVisualCandleCorrection(chartData, chartPrefs.candleCorrectionEnabled),
     [chartData, chartPrefs.candleCorrectionEnabled],
   );
@@ -1403,9 +1403,9 @@ export function ChartPanel({
       publishStatus(
         gaps.length > 0 ? "partial" : visuallyAdjustedCandles > 0 ? "estimated" : "active",
         gaps.length > 0
-          ? `${gaps.length} lacuna(s) permanecem após atualizar o histórico; ${visuallyAdjustedCandles} ajuste(s) visual(is) estimado(s).`
+          ? `${gaps.length} lacuna(s) de tempo; ${visuallyAdjustedCandles} abertura(s) estimada(s).`
           : visuallyAdjustedCandles > 0
-          ? `${visuallyAdjustedCandles} candle(s) descolado(s) receberam um pavio visual estimado até o fechamento anterior (âmbar); abertura, fechamento e indicadores foram preservados.`
+            ? `${visuallyAdjustedCandles} abertura(s) estimada(s) em âmbar. Gaps: ${visualGapMarks.slice(-5).map((mark) => `${new Date(Number(mark.time) * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} ${mark.direction === "up" ? "+" : "−"}${mark.gap.toFixed(2)}`).join(" · ")}. Indicadores usam OHLC original.`
             : "Histórico das últimas 18 horas conferido; nenhuma lacuna de tempo ou salto relevante encontrado.",
       );
       return;
@@ -1454,9 +1454,9 @@ export function ChartPanel({
         publishStatus(
           gaps.length > 0 ? "partial" : visuallyAdjustedCandles > 0 ? "estimated" : "active",
           gaps.length > 0
-            ? `${gaps.length} lacuna(s) detectada(s); a fonte não retornou candles para esses horários.`
+            ? `${gaps.length} lacuna(s) de tempo detectada(s); a fonte não retornou candles para esses horários.`
             : visuallyAdjustedCandles > 0
-              ? `${visuallyAdjustedCandles} candle(s) descolado(s) receberam um pavio visual estimado até o fechamento anterior (âmbar).`
+              ? `${visuallyAdjustedCandles} abertura(s) estimada(s) em âmbar. Gaps: ${visualGapMarks.slice(-5).map((mark) => `${new Date(Number(mark.time) * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} ${mark.direction === "up" ? "+" : "−"}${mark.gap.toFixed(2)}`).join(" · ")}.`
               : "Histórico conferido; a fonte não enviou candles novos e não há lacunas de tempo.",
         );
       }
@@ -1468,7 +1468,7 @@ export function ChartPanel({
         setCandleRepairCycle((cycle) => cycle + 1);
       }
     });
-  }, [allCandles, chartData, visuallyAdjustedCandles, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
+  }, [allCandles, chartData, visuallyAdjustedCandles, visualGapMarks, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
 
   const {
     newsConfig,
@@ -1573,22 +1573,27 @@ export function ChartPanel({
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (!series) return;
-    if (!replayTradeEvents || replayTradeEvents.length === 0) {
-      series.setMarkers([]);
-      return;
-    }
     const markers: SeriesMarker<Time>[] = [];
-    for (const ev of replayTradeEvents) {
+    for (const gap of visualGapMarks) {
+      markers.push({
+        time: gap.time,
+        position: gap.direction === "up" ? "aboveBar" : "belowBar",
+        shape: gap.direction === "up" ? "arrowDown" : "arrowUp",
+        color: "#f1c46b",
+        text: `${gap.direction === "up" ? "+" : "−"}${gap.gap.toFixed(2)}`,
+        size: 0.7,
+      });
+    }
+    for (const ev of replayTradeEvents ?? []) {
       const marker = buildReplayMarker(ev, timeframe);
       if (marker) markers.push(marker);
     }
-    // lightweight-charts requires markers sorted by time ascending
     markers.sort((a, b) => (a.time as number) - (b.time as number));
     series.setMarkers(markers);
     return () => {
       series.setMarkers([]);
     };
-  }, [replayTradeEvents, timeframe]);
+  }, [replayTradeEvents, timeframe, visualGapMarks, chartEpoch]);
 
   // ── Candle close countdown timer ───────────────────────────
   // Daily and weekly bars get no countdown; that is decided when rendering the
