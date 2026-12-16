@@ -14,7 +14,8 @@
     --secondary: 220 16% 11%;
     --secondary-foreground: 210 20% 88%;
     --muted: 220 14% 15%;
-    --muted-foreground: 215 12% 48%;
+    /* Keep secondary labels readable on the dark chart and panel surfaces. */
+    --muted-foreground: 215 12% 62%;
     --accent: 168 80% 48%;
     --accent-foreground: 220 20% 4.5%;
     --destructive: 0 72% 56%;
@@ -42,7 +43,7 @@
     --secondary: 210 40% 96%;
     --secondary-foreground: 222.2 84% 4.9%;
     --muted: 210 40% 93%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 16% 43%;
     --accent: 168 80% 38%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 72% 51%;
@@ -86,6 +87,14 @@
   a {
     @apply text-accent no-underline;
   }
+
+  /* A visible keyboard indicator keeps focus discoverable without changing
+     the pointer interaction used by the dense chart controls. */
+  :where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.9);
+    outline-offset: 2px;
+  }
+
   button {
     cursor: pointer;
     font: inherit;
@@ -111,6 +120,31 @@
   }
   th {
     @apply text-muted-foreground font-medium text-[11px] uppercase tracking-wider;
+  }
+
+  /* Keep finance values aligned as they change, independent of font fallback. */
+  .stat-value,
+  .mono,
+  [data-numeric="true"] {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+}
+
+::selection {
+  color: hsl(var(--accent-foreground));
+  background: hsl(var(--accent) / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    caret-color: auto;
   }
 }
 
