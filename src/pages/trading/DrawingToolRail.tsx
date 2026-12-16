@@ -140,12 +140,28 @@ function RailGroup({
   const Icon = activeMeta?.icon ?? group.icon;
   return (
     <div className="relative">
-      <RailButton icon={Icon} title={group.label} active={Boolean(activeMeta)} onClick={onToggle} />
+      <button
+        type="button"
+        title={`${group.label} (grupo de ferramentas)`}
+        aria-label={`${group.label}, grupo de ferramentas`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={cn(
+          "p-1.5 rounded hover:bg-secondary",
+          activeMeta ? "bg-primary/20 text-primary" : "text-muted-foreground",
+        )}
+      >
+        <Icon className="h-4 w-4" />
+      </button>
       {open && (
-        <div className={cn("absolute z-30 min-w-[190px] rounded-md bg-card border border-border shadow-xl py-1", orientation === "vertical" ? "left-full top-0 ml-1" : "left-0 top-full mt-1")}>
+        <div role="menu" aria-label={`${group.label} ferramentas individuais`} className={cn("absolute z-30 min-w-[190px] rounded-md bg-card border border-border shadow-xl py-1", orientation === "vertical" ? "left-full top-0 ml-1" : "left-0 top-full mt-1")}>
+          <div className="border-b border-border/60 px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            Ferramentas individuais
+          </div>
           {group.tools.map((t) => (
             <div key={t.tool} className={cn("flex items-center hover:bg-secondary", activeTool === t.tool && "bg-secondary text-primary")}>
-              <button type="button" onClick={() => onSelect(t.tool)} className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-1.5 text-left text-sm">
+              <button type="button" role="menuitem" onClick={() => onSelect(t.tool)} className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-1.5 text-left text-sm">
                 <t.icon className="h-3.5 w-3.5 shrink-0" />
                 {t.label}
               </button>
@@ -176,11 +192,19 @@ export function DrawingToolRail({
 
   useEffect(() => {
     if (!openGroup) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpenGroup(null);
+    const onPointerDown = (e: PointerEvent) => {
+      const menu = ref.current?.querySelector('[role="menu"]');
+      if (menu && !menu.contains(e.target as Node)) setOpenGroup(null);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenGroup(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [openGroup]);
   useEffect(() => {
     const refresh = () => setFavorites(new Set(getDrawingToolFavorites()));
@@ -236,7 +260,7 @@ export function DrawingToolRail({
       </div>
       <RailButton
         icon={MousePointer2}
-        title="Cursor"
+        title="Cursor (ferramenta individual)"
         active={drawingTool === "none"}
         onClick={() => {
           onDrawingTool("none");
@@ -249,14 +273,14 @@ export function DrawingToolRail({
           group={g}
           activeTool={drawingTool}
           open={openGroup === g.id}
-          onToggle={() => setOpenGroup((o) => (o === g.id ? null : g.id))}
+          onToggle={() => setOpenGroup(openGroup === g.id ? null : g.id)}
           onSelect={select}
           favorites={favorites}
           onFavorite={toggleFavorite}
           orientation={orientation}
         />
       ))}
-      {favoriteMeta.map((tool) => <RailButton key={"favorite:"+tool.tool} icon={tool.icon} title={"Favorito: "+tool.label} active={drawingTool===tool.tool} onClick={() => select(tool.tool)} />)}
+      {favoriteMeta.map((tool) => <RailButton key={"favorite:"+tool.tool} icon={tool.icon} title={"Favorito individual: "+tool.label} active={drawingTool===tool.tool} onClick={() => select(tool.tool)} />)}
       <div className={cn("border-border/50", orientation === "vertical" ? "my-0.5 w-full border-t" : "mx-0.5 h-full border-l")} />
       <RailButton icon={Rows3} title={orientation === "vertical" ? "Mudar barra para horizontal" : "Mudar barra para vertical"} onClick={toggleOrientation} />
       <RailButton icon={EyeOff} title="Hide toolbar" onClick={hide} />
