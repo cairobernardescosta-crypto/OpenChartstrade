@@ -69,6 +69,13 @@ export function setTypeDefault(type: string, d: DrawingLine): void {
   persist(DEFAULTS_KEY, { ...getStyleDefaults(), [type]: pickStyle(d) });
 }
 
+/** Preserve a user's most recently edited style for the next drawing of that type. */
+export function rememberTypeStyle(type: string, d: DrawingLine): void {
+  const style = pickStyle(d);
+  if (JSON.stringify(getStyleDefaults()[type] ?? {}) === JSON.stringify(style)) return;
+  persist(DEFAULTS_KEY, { ...getStyleDefaults(), [type]: style });
+}
+
 export function getTemplates(): DrawingTemplate[] {
   return parse(readTraderPrefs(userId())[TEMPLATES_KEY], []);
 }

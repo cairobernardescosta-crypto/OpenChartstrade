@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DrawingLine } from "../pages/trading/constants";
 import { api } from "../services/api";
 import { getWorkspaceMemorySettings } from "../services/workspace-memory.ts";
+import { pickStyle, rememberTypeStyle } from "../pages/trading/drawingStyles.ts";
 
 // One reversible mutation for the undo/redo stacks.
 type HistoryOp =
@@ -94,8 +95,8 @@ export function useChartDrawings(symbol: string, timeframe: string, scope: "prim
   const applyRemove = useCallback((id: string) => {
     drawingsRef.current = drawingsRef.current.filter((x) => x.id !== id);
     setDrawings(drawingsRef.current);
-    if (getWorkspaceMemorySettings().drawings) api.chartDrawings.remove(id).catch(() => {});
-  }, [setDrawings]);
+    if (getWorkspaceMemorySettings().drawings) api.chartDrawings.remove(id, storageSymbol).catch(() => {});
+  }, [setDrawings, storageSymbol]);
 
   const pushHistory = useCallback((op: HistoryOp) => {
     undoStackRef.current.push(op);
@@ -117,6 +118,9 @@ export function useChartDrawings(symbol: string, timeframe: string, scope: "prim
     (d: DrawingLine) => {
       const before = drawingsRef.current.find((x) => x.id === d.id);
       if (before) pushHistory({ kind: "update", before, after: d });
+      if (before && JSON.stringify(pickStyle(before)) !== JSON.stringify(pickStyle(d))) {
+        rememberTypeStyle(d.type, d);
+      }
       applyUpdate(d);
     },
     [pushHistory, applyUpdate],
@@ -139,6 +143,19 @@ export function useChartDrawings(symbol: string, timeframe: string, scope: "prim
     setDrawings([]);
     if (getWorkspaceMemorySettings().drawings) api.chartDrawings.clear(storageSymbol).catch(() => {});
   }, [pushHistory, setDrawings, storageSymbol]);
+
+  const replaceDrawings = useCallback((list: DrawingLine[]) => {
+    const sorted = sortByZ(list);
+    drawingsRef.current = sorted;
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    setDrawings(sorted);
+    if (getWorkspaceMemorySettings().drawings) {
+      void api.chartDrawings.clear(storageSymbol).then(() =>
+        Promise.all(sorted.map((drawing) => api.chartDrawings.save(storageSymbol, timeframe, drawing))),
+      ).catch(() => {});
+    }
+  }, [setDrawings, storageSymbol, timeframe]);
 
   // ── Undo / redo ──
 
@@ -176,5 +193,5 @@ export function useChartDrawings(symbol: string, timeframe: string, scope: "prim
     undoStackRef.current.push(op);
   }, [replayOp]);
 
-  return { drawings, addDrawing, updateDrawing, removeDrawing, clearDrawings, undo, redo };
+  return { drawings, addDrawing, updateDrawing, removeDrawing, clearDrawings, replaceDrawings, undo, redo };
 }

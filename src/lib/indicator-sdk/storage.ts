@@ -9,7 +9,7 @@ let library:ImportedIndicator[]=[];
 let history:Record<string,IndicatorRevision[]>=Object.create(null) as Record<string,IndicatorRevision[]>;
 let error="";
 let revision=0;
-function migrateDefinitions(raw:unknown){if(!Array.isArray(raw))return raw;return raw.map(value=>value&&typeof value==="object"&&(value as {id?:unknown}).id==="htf-candle-range"&&!Object.hasOwn(value,"bestHoursEnabled")?{...value,bestHoursEnabled:false}:value);}
+function migrateDefinitions(raw:unknown){if(!Array.isArray(raw))return raw;return raw.map(value=>{if(!value||typeof value!=="object"||(value as {id?:unknown}).id!=="htf-candle-range")return value;const entry=value as Record<string,unknown>;if(entry.version==="1.0.0")return {...htfCandleRange,...entry,version:htfCandleRange.version,bestHoursEnabled:true};if(!Object.hasOwn(entry,"bestHoursEnabled"))return {...entry,bestHoursEnabled:htfCandleRange.bestHoursEnabled};return value;});}
 try{const raw=localStorage.getItem(KEY);if(raw)library=indicatorSchema.array().max(100).parse(migrateDefinitions(JSON.parse(raw)));const h=localStorage.getItem(HISTORY);if(h){const value=JSON.parse(h) as Record<string,unknown>;for(const [id,rows] of Object.entries(value)){if(/^[a-z][a-z0-9-]{0,63}$/.test(id)&&id!=="constructor")history[id]=parseRevisions(rows).filter(x=>x.definition.id===id);}}}catch(e){error=String(e);}
 const listeners=new Set<()=>void>();
 function subscribe(fn:()=>void){listeners.add(fn);return ()=>{listeners.delete(fn);};}

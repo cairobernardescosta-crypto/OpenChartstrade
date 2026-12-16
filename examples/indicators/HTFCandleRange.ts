@@ -2,7 +2,7 @@ export default {
   "sdk": 1,
   "id": "htf-candle-range",
   "name": "HTF Candle Range",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Projeta a vela da sessão ou período HTF atual, com abertura, máxima, mínima, fechamento e horários da sessão.",
   "kind": "session-candle",
   "open": "18:00",

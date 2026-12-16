@@ -161,15 +161,15 @@ const chartDrawings = {
       return { saved: true };
     });
   },
-  remove: async (drawingId: string) => {
+  remove: async (drawingId: string, onlySymbol?: string) => {
     return enqueueDrawingMutation(async()=>{
       const storage=getAdapter().storage;
       if(!storage)throw new Error("Drawing storage unavailable");
-      // Drawing ids are unique across symbols, so use both the current market
-      // catalogue and the persisted index (which retains delisted symbols).
-      const symbols = await api.getSymbols();
+      // A scoped removal only touches that chart's bucket; unscoped removal
+      // keeps the legacy global cleanup behavior for imports and older callers.
+      const symbols = onlySymbol ? [] : await api.getSymbols();
       const index=parseDrawingIndex(await storage.get(DRAW_INDEX));
-      for (const symbol of new Set([...index,...symbols.map(row=>row.name)])) {
+      for (const symbol of new Set(onlySymbol ? [onlySymbol] : [...index,...symbols.map(row=>row.name)])) {
         const list = await readDrawings(symbol);
         if (list.some((d) => d.id === drawingId)) {
           await storage.set(DRAW_KEY(symbol),JSON.stringify(list.filter((d) => d.id !== drawingId)));

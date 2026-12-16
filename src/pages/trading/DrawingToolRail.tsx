@@ -137,7 +137,8 @@ function RailGroup({
   orientation: "vertical" | "horizontal";
 }) {
   const activeMeta = group.tools.find((t) => t.tool === activeTool);
-  const Icon = activeMeta?.icon ?? group.icon;
+  // Keep the group glyph stable even while one of its member tools is active.
+  const Icon = group.icon;
   return (
     <div className="relative">
       <button

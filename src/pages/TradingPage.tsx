@@ -7,7 +7,7 @@ import { useHoverCollapse } from "../hooks/useHoverCollapse.ts";
 import { useChartDrawings } from "../hooks/useChartDrawings.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
 import type { PlaceOrderInput } from "../services/schemas.ts";
-import { updateChartPreferences,useChartPreferences } from "../hooks/useChartPreferences.ts";
+import { updateChartPreferences,useChartPreferences, type ChartPreferences } from "../hooks/useChartPreferences.ts";
 import { useTradingStore } from "../services/store.tsx";
 import { getWorkspaceMemorySettings } from "../services/workspace-memory.ts";
 import { isHyperliquidMode } from "../hyperliquid/ui/mode.ts";
@@ -15,7 +15,7 @@ import { useTerminal } from "../terminal/use-terminal.ts";
 import { BottomPanel } from "./trading/BottomPanel.tsx";
 import { ChartPanel } from "./trading/ChartPanel.tsx";
 import { ChartToolbar } from "./trading/ChartToolbar.tsx";
-import { REPLAY_ENABLED, type DrawingTool, type Timeframe } from "./trading/constants.ts";
+import { REPLAY_ENABLED, type DrawingLine, type DrawingTool, type Timeframe } from "./trading/constants.ts";
 import { getPipDigits } from "./trading/utils.ts";
 import { detachLinkedOverrides, ensureLinkedOverrides, syncLinkedOverrides } from "../lib/indicator-sdk/instances";
 
@@ -31,6 +31,13 @@ import { OrderPanel } from "./trading/OrderPanel.tsx";
 const SECONDARY_STATE_KEY = "opencharts.workspace.secondary-chart.v1";
 const LAYOUT_STATE_KEY = "opencharts.workspace.layout.v1";
 const INDICATOR_IDS = new Set(["SMA", "EMA", "RSI", "MACD", "BOLL", "ATR", "STOCH", "VWAP"]);
+const LINKED_CHART_PREFS = [
+  "showBidLine", "showAskLine", "overlayPositionsOnChart", "candleUpColor", "candleDownColor",
+  "colorBackground", "colorGrid", "colorScaleText", "colorCrosshair", "colorBidLine", "colorAskLine",
+  "colorPositionLong", "colorPositionShort", "colorOrderLine", "colorTpLine", "colorSlLine",
+  "showWicks", "showCandleBorders", "showVolume", "showGrid", "showWatermark", "showCountdown",
+  "showOhlcLegend", "magnetMode", "drawingMagnet", "stayInDrawingMode",
+] as const satisfies readonly (keyof ChartPreferences)[];
 
 interface SecondaryChartState {
   symbol?: string;
@@ -114,6 +121,7 @@ export function TradingPage() {
     updateDrawing,
     removeDrawing,
     clearDrawings,
+    replaceDrawings,
     undoDrawing,
     redoDrawing,
     activeAccountId,
@@ -186,6 +194,7 @@ export function TradingPage() {
     updateDrawing: updateSecondaryDrawing,
     removeDrawing: removeSecondaryDrawing,
     clearDrawings: clearSecondaryDrawings,
+    replaceDrawings: replaceSecondaryDrawings,
     undo: undoSecondaryDrawing,
     redo: redoSecondaryDrawing,
   } = useChartDrawings(secondarySymbol, secondaryTimeframe, "secondary");
@@ -347,18 +356,86 @@ export function TradingPage() {
   }, []);
   const clearSecondaryIndicators = useCallback(() => setSecondaryIndicators([]), []);
 
+  const linkedSetDrawingTool = useCallback((tool: DrawingTool) => {
+    setDrawingTool(tool);
+    setSecondaryDrawingTool(tool);
+  }, [setDrawingTool, setSecondaryDrawingTool]);
+  const linkedAddDrawing = useCallback((drawing: DrawingLine) => {
+    addDrawing(drawing);
+    addSecondaryDrawing(drawing);
+  }, [addDrawing, addSecondaryDrawing]);
+  const linkedUpdateDrawing = useCallback((drawing: DrawingLine) => {
+    updateDrawing(drawing);
+    updateSecondaryDrawing(drawing);
+  }, [updateDrawing, updateSecondaryDrawing]);
+  const linkedRemoveDrawing = useCallback((id: string) => {
+    removeDrawing(id);
+    removeSecondaryDrawing(id);
+  }, [removeDrawing, removeSecondaryDrawing]);
+  const linkedClearDrawings = useCallback(() => {
+    clearDrawings();
+    clearSecondaryDrawings();
+  }, [clearDrawings, clearSecondaryDrawings]);
+  const linkedUndoDrawing = useCallback(() => {
+    undoDrawing();
+    undoSecondaryDrawing();
+  }, [undoDrawing, undoSecondaryDrawing]);
+  const linkedRedoDrawing = useCallback(() => {
+    redoDrawing();
+    redoSecondaryDrawing();
+  }, [redoDrawing, redoSecondaryDrawing]);
+  const linkedToggleIndicator = useCallback((type: IndicatorType) => {
+    toggleIndicator(type);
+    toggleSecondaryIndicator(type);
+  }, [toggleIndicator, toggleSecondaryIndicator]);
+  const linkedClearIndicators = useCallback(() => {
+    handleClearIndicators();
+    clearSecondaryIndicators();
+  }, [handleClearIndicators, clearSecondaryIndicators]);
+  const linkedTogglePlugin = useCallback((id: string) => {
+    handleTogglePlugin(id);
+    toggleSecondaryPlugin(id);
+  }, [handleTogglePlugin, toggleSecondaryPlugin]);
+
+  const syncLinkedDrawings = useCallback(() => {
+    const merged = [...new Map([...drawings, ...secondaryDrawings].map((drawing) => [drawing.id, drawing])).values()];
+    replaceDrawings(merged);
+    replaceSecondaryDrawings(merged);
+  }, [drawings, secondaryDrawings, replaceDrawings, replaceSecondaryDrawings]);
+
   const linkedIndicators = linkedSource === "primary" ? activeIndicators : secondaryIndicators;
   const linkedDrawings = linkedSource === "primary" ? drawings : secondaryDrawings;
   const linkedDrawingTool = linkedSource === "primary" ? drawingTool : secondaryDrawingTool;
-  const linkedToggleIndicator = linkedSource === "primary" ? toggleIndicator : toggleSecondaryIndicator;
-  const linkedSetDrawingTool = linkedSource === "primary" ? setDrawingTool : setSecondaryDrawingTool;
-  const linkedAddDrawing = linkedSource === "primary" ? addDrawing : addSecondaryDrawing;
-  const linkedUpdateDrawing = linkedSource === "primary" ? updateDrawing : updateSecondaryDrawing;
-  const linkedRemoveDrawing = linkedSource === "primary" ? removeDrawing : removeSecondaryDrawing;
-  const linkedClearDrawings = linkedSource === "primary" ? clearDrawings : clearSecondaryDrawings;
-  const linkedClearIndicators = linkedSource === "primary" ? handleClearIndicators : clearSecondaryIndicators;
-  const linkedUndoDrawing = linkedSource === "primary" ? undoDrawing : undoSecondaryDrawing;
-  const linkedRedoDrawing = linkedSource === "primary" ? redoDrawing : redoSecondaryDrawing;
+  const linkedPlugins = linkedSource === "primary" ? activePlugins : secondaryPlugins;
+
+  useEffect(() => {
+    if (!chartsLinked) return;
+    const source = linkedSource === "primary" ? chartPrefs : secondaryPrefs;
+    const target = linkedSource === "primary" ? secondaryPrefs : chartPrefs;
+    const targetScope = linkedSource === "primary" ? "secondary" : "primary";
+    const patch: Partial<ChartPreferences> = {};
+    for (const key of LINKED_CHART_PREFS) {
+      if (source[key] !== target[key]) Object.assign(patch, { [key]: source[key] });
+    }
+    if (Object.keys(patch).length) updateChartPreferences(patch, targetScope);
+  }, [chartsLinked, linkedSource, chartPrefs, secondaryPrefs]);
+
+  useEffect(() => {
+    if (!chartsLinked) return;
+    if (linkedSource === "primary") {
+      if (activeIndicators.length !== secondaryIndicators.length || activeIndicators.some((item) => !secondaryIndicators.includes(item))) {
+        setSecondaryIndicators([...activeIndicators]);
+      }
+      if (drawingTool !== secondaryDrawingTool) setSecondaryDrawingTool(drawingTool);
+      if (activePlugins.length !== secondaryPlugins.length || activePlugins.some((item) => !secondaryPlugins.includes(item))) {
+        setSecondaryPlugins([...activePlugins]);
+      }
+    } else {
+      if (secondaryIndicators.length !== activeIndicators.length || secondaryIndicators.some((item) => !activeIndicators.includes(item))) setIndicators([...secondaryIndicators]);
+      if (secondaryDrawingTool !== drawingTool) setDrawingTool(secondaryDrawingTool);
+      if (secondaryPlugins.length !== activePlugins.length || secondaryPlugins.some((item) => !activePlugins.includes(item))) handleSetPlugins([...secondaryPlugins]);
+    }
+  }, [chartsLinked, linkedSource, activeIndicators, secondaryIndicators, drawingTool, secondaryDrawingTool, activePlugins, secondaryPlugins, setIndicators, setDrawingTool, handleSetPlugins]);
 
   const handleSynchronizedSymbolChange = useCallback((symbol: string) => {
     setSelectedSymbol(symbol);
@@ -408,6 +485,7 @@ export function TradingPage() {
           linkingIntentRef.current = linked;
           if (linked) {
             setLinkedSource(activeChart);
+            syncLinkedDrawings();
             void syncLinkedOverrides(activeChart).then(() => {
               if (linkingRequestRef.current === request) setChartsLinked(true);
             }).catch(() => {
@@ -439,8 +517,8 @@ export function TradingPage() {
         symbolInfo={activeChart === "primary" ? symbolInfo : secondarySymbolInfo}
         isReplaying={activeChart === "primary" && isReplaying}
         replayAccountId={activeChart === "primary" ? activeAccountId : null}
-        activePlugins={activeChart === "primary" ? activePlugins : secondaryPlugins}
-        onTogglePlugin={activeChart === "primary" ? handleTogglePlugin : toggleSecondaryPlugin}
+        activePlugins={chartsLinked ? linkedPlugins : activeChart === "primary" ? activePlugins : secondaryPlugins}
+        onTogglePlugin={chartsLinked ? linkedTogglePlugin : activeChart === "primary" ? handleTogglePlugin : toggleSecondaryPlugin}
         onSetIndicators={setTemplateIndicators}
         onSetPlugins={setTemplatePlugins}
         magnetMode={focusedPrefs.magnetMode}
@@ -495,8 +573,8 @@ export function TradingPage() {
               onModifyPosition={handleChartModifyPosition}
               replayTradeEvents={replayTradeEvents}
               isReplaying={isReplaying}
-              activePlugins={activePlugins}
-              onTogglePlugin={handleTogglePlugin}
+              activePlugins={chartsLinked ? linkedPlugins : activePlugins}
+              onTogglePlugin={chartsLinked ? linkedTogglePlugin : handleTogglePlugin}
               accountEquity={account?.equity ?? account?.balance ?? 0}
               accountId={activeAccountId}
               onQuickOrder={handleQuickOrder}
@@ -533,8 +611,8 @@ export function TradingPage() {
                     liveCandle={secondaryLiveCandle}
                     pipDigits={secondaryPipDigits}
                     symbolInfo={secondarySymbolInfo}
-                    activePlugins={secondaryPlugins}
-                    onTogglePlugin={toggleSecondaryPlugin}
+                    activePlugins={chartsLinked ? linkedPlugins : secondaryPlugins}
+                    onTogglePlugin={chartsLinked ? linkedTogglePlugin : toggleSecondaryPlugin}
                     onClearDrawings={chartsLinked ? linkedClearDrawings : clearSecondaryDrawings}
                     onClearIndicators={chartsLinked ? linkedClearIndicators : clearSecondaryIndicators}
                   />
