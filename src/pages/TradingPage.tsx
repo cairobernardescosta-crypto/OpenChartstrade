@@ -184,9 +184,9 @@ export function TradingPage() {
   // so split mode is useful immediately for multi-timeframe analysis.
   const [secondarySymbol, setSecondarySymbol] = useState(initialSecondary.symbol ?? selectedSymbol);
   const [secondaryTimeframe, setSecondaryTimeframe] = useState<Timeframe>(initialSecondary.timeframe ?? "1h");
-  const [secondaryIndicators, setSecondaryIndicators] = useState<IndicatorType[]>(() => [
-    ...new Set([...(initialSecondary.indicators ?? []), "custom:htf-candle-range" as IndicatorType]),
-  ]);
+  const [secondaryIndicators, setSecondaryIndicators] = useState<IndicatorType[]>(() =>
+    initialSecondary.indicators ?? ["custom:htf-candle-range" as IndicatorType],
+  );
   const [secondaryDrawingTool, setSecondaryDrawingTool] = useState<DrawingTool>("none");
   const {
     drawings: secondaryDrawings,

@@ -75,11 +75,14 @@ const PRIMARY_INDICATORS_KEY = "opencharts.workspace.primary-indicators.v1";
 function readStoredIndicators(): IndicatorType[] {
   const memory = getWorkspaceMemorySettings();
   if (!memory.restoreSession || !memory.indicators) return [];
+  const savedValue = safeStorage.getItem(PRIMARY_INDICATORS_KEY);
+  // New installs start with the bundled HTF setup enabled. Once the user has
+  // saved an indicator list, including an empty list, preserve that choice.
+  if (savedValue === null) return ["custom:htf-candle-range"];
   const raw = safeStorage.getJSON<unknown>(PRIMARY_INDICATORS_KEY, []);
   const restored = Array.isArray(raw) ? [...new Set(raw.filter((value): value is IndicatorType =>
     typeof value === "string" && (/^custom:[a-z][a-z0-9-]{0,63}$/.test(value)
       || ["SMA", "EMA", "RSI", "MACD", "BOLL", "ATR", "STOCH", "VWAP"].includes(value))))] : [];
-  if (!restored.includes("custom:htf-candle-range")) restored.push("custom:htf-candle-range");
   return restored;
 }
 

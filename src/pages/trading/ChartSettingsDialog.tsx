@@ -39,8 +39,13 @@ export interface ChartSettingsDialogProps {
   onOpenNewsConfig: () => void;
   /** Whether the account has challenge metrics (controls the Challenge tab note). */
   hasAccount: boolean;
-  candleCorrectionStatus?: string;
+  candleCorrectionStatus?: CandleCorrectionStatus;
 }
+
+export type CandleCorrectionStatus = {
+  phase: "disabled" | "loading" | "active" | "error";
+  message: string;
+};
 
 type TabId = "appearance" | "colors" | "trading" | "events" | "sounds" | "memory" | "challenge";
 
@@ -230,7 +235,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferences; candleCorrectionStatus?: string }) {
+function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferences; candleCorrectionStatus?: CandleCorrectionStatus }) {
   const set = useScopedSetter();
   return (
     <div>
@@ -243,14 +248,17 @@ function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferen
       />
       <ToggleRow
         label="Candle corrector"
-        hint="Validates OHLC and fills short gaps from the same market data source; it never invents prices."
+        hint="Checks and repairs short gaps from the same source, limited to the latest 18 hours. It never invents prices."
         checked={prefs.candleCorrectionEnabled}
         onChange={(v) => set({ candleCorrectionEnabled: v })}
       />
       {candleCorrectionStatus && (
-        <p role="status" className="-mt-1 mb-2 text-[10px] text-muted-foreground">
-          {candleCorrectionStatus}
-        </p>
+        <div role={candleCorrectionStatus.phase === "error" ? "alert" : "status"} className="-mt-1 mb-2 flex items-center gap-2 text-[10px] text-muted-foreground">
+          <span className={cn("shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-semibold tracking-wide", candleCorrectionStatus.phase === "active" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-400", candleCorrectionStatus.phase === "loading" && "animate-pulse border-sky-500/40 bg-sky-500/10 text-sky-400", candleCorrectionStatus.phase === "disabled" && "border-border bg-secondary text-muted-foreground", candleCorrectionStatus.phase === "error" && "border-amber-500/40 bg-amber-500/10 text-amber-400")}>
+            {candleCorrectionStatus.phase === "active" ? "ATIVO" : candleCorrectionStatus.phase === "loading" ? "CARREGANDO" : candleCorrectionStatus.phase === "disabled" ? "DESATIVADO" : "FALHA"}
+          </span>
+          <span>{candleCorrectionStatus.message}</span>
+        </div>
       )}
       <SectionTitle>Chart elements</SectionTitle>
       <ToggleRow

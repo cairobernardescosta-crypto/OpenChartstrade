@@ -1,5 +1,5 @@
 import {fileFieldClass,codeFieldClass,fieldClass,colorFieldClass,checkClass,labelClass,numericBounds} from "./indicator-fields";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {useMarketAdapter,providerLabel,configuredPath,dataPathLabel} from "../../../lib/indicator-sdk/data-source";
 import {IndicatorErrorNotice} from "./IndicatorErrorNotice";
 import {IndicatorBackupPanel} from "./IndicatorBackupPanel";
@@ -42,6 +42,7 @@ export function IndicatorLibraryMenu({active,toggle,scope="primary",symbol="",ti
   const [backup,setBackup]=useState(false);
   const [revisionId,setRevisionId]=useState<string|null>(null);
   function attempt(fn:()=>void|Promise<void>) {try {const result=fn();if(result instanceof Promise)void result.then(()=>setError(""),e=>setError(e instanceof Error?e.message:String(e)));else setError("");} catch(e){setError(e instanceof Error?e.message:String(e));}}
+  const visibleLibrary=[...library].filter(x=>(!favorites||x.favorite)&&x.name.toLowerCase().includes(query.toLowerCase())&&(filter==="all"||(filter==="active"&&active.includes(`custom:${x.id}`))||(filter==="inactive"&&!active.includes(`custom:${x.id}`))||filter==="category:"+x.category)).sort((a,b)=>Number(b.id==="htf-candle-range")-Number(a.id==="htf-candle-range"));
   return <div className="border-b border-border pb-2 mb-2 space-y-2">
     <button className="w-full text-left rounded px-2 py-1 text-xs hover:bg-secondary" onClick={()=>setOpen(v=>!v)}>+ Importar indicador (.ts)</button>
     {open && <div className="space-y-2 px-1" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); const file=e.dataTransfer.files[0];if(file && file.size<=65536 && file.name.endsWith(".ts")) void file.text().then(setSource).catch(e=>setError(String(e)));else setError("Selecione um arquivo .ts de até 64 KiB");}}>
@@ -85,14 +86,18 @@ export function IndicatorLibraryMenu({active,toggle,scope="primary",symbol="",ti
     {error&&<IndicatorErrorNotice error={error} onDismiss={()=>setError("")}/>}
     {library.length>0 && <input aria-label="Buscar indicadores importados" className={fieldClass} placeholder="Buscar importados" value={query} onChange={e=>setQuery(e.target.value)}/>}
     <select aria-label="Filtrar indicadores" className={fieldClass} value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todos</option><option value="active">Ativos</option><option value="inactive">Inativos</option>{[...new Set(library.map(x=>x.category))].map(c=><option key={c} value={"category:"+c}>{c}</option>)}</select>
-    {library.filter(x=>(!favorites||x.favorite)&&x.name.toLowerCase().includes(query.toLowerCase())&&(filter==="all"||(filter==="active"&&active.includes(`custom:${x.id}`))||(filter==="inactive"&&!active.includes(`custom:${x.id}`))||filter==="category:"+x.category)).map(x=>{
+    {visibleLibrary.map((x,index)=>{
       const id:IndicatorType=`custom:${x.id}`;
+      const isSystemSetup=x.id==="htf-candle-range";
       const effective=resolveIndicator(x,overrides);
       const hasOverride=overrides.some(o=>o.id===x.id&&(o.snapshotBaseVersion??o.version)===x.version);
       const staleOverride=!hasOverride&&overrides.some(o=>o.id===x.id);
       const history=active.includes(id)?historyStatuses.find(v=>v.scope===scope&&v.symbol===symbol&&v.id===x.id):undefined;
-      return <div key={x.id} className="flex flex-wrap gap-2 items-center text-xs px-1 py-1 border-b border-border">
-        <button className="flex-1 text-left truncate" aria-pressed={active.includes(id)} onClick={()=>attempt(()=>{if(!active.includes(id)&&active.filter(x=>x.startsWith("custom:")).length>=admin.maxActive)throw new Error("Limite de indicadores ativos atingido");toggle(id);})}>{active.includes(id)?"✓ ":"+ "}{x.name}<span className="block text-[10px] text-muted-foreground">{hasOverride?"Personalizado · "+chartLabel:staleOverride?"Global · personalização de versão anterior":"Definição global"}</span></button>
+      return <Fragment key={x.id}>
+        {index===0&&<p className="pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{isSystemSetup?"Setups do sistema":"Indicadores instalados"}</p>}
+        {index===1&&visibleLibrary[0]?.id==="htf-candle-range"&&<p className="pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Indicadores instalados</p>}
+        <div className="flex flex-wrap gap-2 items-center text-xs px-1 py-1 border-b border-border">
+        <button className="flex-1 text-left truncate" aria-pressed={active.includes(id)} onClick={()=>attempt(()=>{if(!active.includes(id)&&active.filter(x=>x.startsWith("custom:")).length>=admin.maxActive)throw new Error("Limite de indicadores ativos atingido");toggle(id);})}>{active.includes(id)?"✓ ":"+ "}{x.name}{isSystemSetup&&<span className="ml-2 rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">SETUP DO SISTEMA</span>}<span className="block text-[10px] text-muted-foreground">{hasOverride?"Personalizado · "+chartLabel:staleOverride?"Global · personalização de versão anterior":"Definição global"}</span></button>
         <button aria-label={"Favoritar "+x.name} onClick={()=>attempt(()=>setIndicatorFavorite(x.id,!x.favorite))}>{x.favorite?"★":"☆"}</button>
         {active.includes(id)&&<p className="basis-full text-[10px] text-muted-foreground break-words">Fonte configurada: {providerLabel(adapter)} · {symbol} · {dataPathLabel(configuredPath(effective),replay)}{configuredPath(effective)==="chart"?" · "+timeframe:""}</p>}
         {history&&<div role={history.phase==="error"?"alert":"status"} className="basis-full text-[10px] text-muted-foreground break-words"><span className={history.phase==="loading"||history.phase==="refreshing"?"animate-pulse":history.phase==="error"?"text-red-400":""}>{historyStatusLabel(history.phase)}</span>{history.bars>0&&<span> · {history.bars} velas</span>}{history.message&&(history.phase==="error"?<IndicatorErrorNotice error={history.message} context="history"/>:<p>{history.message}</p>)}{history.phase==="ready"&&<span> · {new Date(history.updatedAt).toLocaleTimeString("pt-BR")}</span>}</div>}
@@ -104,11 +109,12 @@ export function IndicatorLibraryMenu({active,toggle,scope="primary",symbol="",ti
           {label:"Ver código",run:()=>setViewSource("export default "+JSON.stringify(x,null,2)+";")},
           {label:"Voltar à definição global neste gráfico",disabled:!hasOverride&&!staleOverride,run:()=>attempt(()=>{if(!window.confirm("Remover a personalização do "+chartLabel+"? A definição global não será alterada."))return;resetOverride(effectiveOverrideScope,x.id);if(draft?.id===x.id&&editTarget===effectiveOverrideScope)setDraft(null);})},
           {label:"Exportar (.ts)",run:()=>{const url=URL.createObjectURL(new Blob(["export default "+JSON.stringify(x,null,2)+";"],{type:"text/plain"}));const a=document.createElement("a");a.href=url;a.download=x.id+".ts";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}},
-           {label:"Desinstalar",danger:true,run:()=>attempt(async()=>{if(!window.confirm("Desinstalar "+x.name+"?"))return;await removeIndicator(x.id);clearOverrides(x.id);if(active.includes(id))toggle(id);void playSound("warning","indicators");})}
+           {label:"Desinstalar",disabled:isSystemSetup,danger:true,run:()=>attempt(async()=>{if(!window.confirm("Desinstalar "+x.name+"?"))return;await removeIndicator(x.id);clearOverrides(x.id);if(active.includes(id))toggle(id);void playSound("warning","indicators");})}
         ]}/>
         {revisionId===x.id&&<div className="basis-full space-y-1 rounded border border-border p-2"><p className="font-medium">Histórico · mais recentes primeiro</p>{revisionEntries(x.id).map(({revision,index})=><div key={index} className="space-y-1 border-t border-border py-2"><p className="font-medium">{revision.definition.name} · v{revision.definition.version}</p><p className="text-muted-foreground">{revision.archivedAt===null?"Revisão antiga · data não registrada":"Arquivada em "+new Date(revision.archivedAt).toLocaleString("pt-BR")}</p><div className="flex gap-2"><button onClick={()=>setViewSource("export default "+JSON.stringify(revision.definition,null,2)+";")}>Ver código</button><button onClick={()=>attempt(async()=>{if(window.confirm("Restaurar esta revisão na biblioteca global? A definição atual será arquivada.")){await restoreRevisionEntry(x.id,index,revision);void playSound("success","indicators");}})}>Restaurar</button></div></div>)}</div>}
 
-      </div>;
+        </div>
+      </Fragment>;
     })}
   </div>;
 }
