@@ -384,7 +384,10 @@ function intervalSecOf(tf: Timeframe): number {
 /** Finds missing bars in the recent window; only the source can supply replacements. */
 function findRepairableCandleGaps(candles: readonly Candle[], intervalSec: number, windowSeconds = 18 * 60 * 60): Array<{ from: number; to: number; bars: number }> {
   const scanLimit = Math.ceil(windowSeconds / intervalSec) + 3;
-  const rows = candles.slice(-scanLimit)
+  // Normalize order before trimming: some adapters return newest-first, while
+  // the chart itself sorts ascending. Trimming first can inspect stale bars and
+  // incorrectly report that the visible, recent chart has no gaps.
+  const rows = candles
     .filter(isValidOhlcv)
     .map((candle) => ({ time: candleTimeSeconds(candle) }))
     .filter((candle) => Number.isFinite(candle.time))
@@ -392,7 +395,7 @@ function findRepairableCandleGaps(candles: readonly Candle[], intervalSec: numbe
   const latestTime = rows.at(-1)?.time;
   if (latestTime === undefined) return [];
   const windowStart = latestTime - windowSeconds;
-  const recentRows = rows.filter((candle) => candle.time >= windowStart);
+  const recentRows = rows.slice(-scanLimit).filter((candle) => candle.time >= windowStart);
   const candidates: Array<{ from: number; to: number; bars: number }> = [];
   for (let index = 1; index < recentRows.length; index += 1) {
     const previous = recentRows[index - 1]!.time;
