@@ -76,10 +76,11 @@ function readStoredIndicators(): IndicatorType[] {
   const memory = getWorkspaceMemorySettings();
   if (!memory.restoreSession || !memory.indicators) return [];
   const raw = safeStorage.getJSON<unknown>(PRIMARY_INDICATORS_KEY, []);
-  if (!Array.isArray(raw)) return [];
-  return [...new Set(raw.filter((value): value is IndicatorType =>
+  const restored = Array.isArray(raw) ? [...new Set(raw.filter((value): value is IndicatorType =>
     typeof value === "string" && (/^custom:[a-z][a-z0-9-]{0,63}$/.test(value)
-      || ["SMA", "EMA", "RSI", "MACD", "BOLL", "ATR", "STOCH", "VWAP"].includes(value))))];
+      || ["SMA", "EMA", "RSI", "MACD", "BOLL", "ATR", "STOCH", "VWAP"].includes(value))))] : [];
+  if (!restored.includes("custom:htf-candle-range")) restored.push("custom:htf-candle-range");
+  return restored;
 }
 
 function getErrorMessage(err: unknown): string {

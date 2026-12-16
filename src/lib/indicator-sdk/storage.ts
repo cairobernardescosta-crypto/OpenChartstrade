@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {persistState,persistStates,readMirror,hydrateState,assertWritable} from "./database";
 import { indicatorSchema, type ImportedIndicator } from "./schema";
 import {parseRevisions,sortedRevisions,archiveRevision,type IndicatorRevision} from "./revisions";
+import htfCandleRange from "../../../examples/indicators/HTFCandleRange.ts";
 const KEY="opencharts.indicator-library.v1";
 const HISTORY=KEY+".history";
 let library:ImportedIndicator[]=[];
@@ -45,3 +46,9 @@ export function restoreVersion(id:string,index:number){const previous=versions(i
 export function applyRestoredLibrary(data:ReturnType<typeof validateLibraryBackup>){revision++;library=data.indicators;history=data.history;listeners.forEach(fn=>fn());}
 
 export function setIndicatorFavorite(id:string,favorite:boolean){const entry=library.find(x=>x.id===id);if(!entry)throw new Error("Indicator not installed");save(library.map(x=>x.id===id?{...x,favorite}:x));}
+
+/** Install the repository's HTF Candle Range template when the local library is ready. */
+export async function ensureBundledHTFIndicator(){
+  await Promise.all([libraryHydration,historyHydration]);
+  installMissingDefinitions([indicatorSchema.parse(htfCandleRange)]);
+}

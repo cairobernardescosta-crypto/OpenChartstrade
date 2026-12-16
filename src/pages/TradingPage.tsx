@@ -10,6 +10,7 @@ import type { PlaceOrderInput } from "../services/schemas.ts";
 import { updateChartPreferences,useChartPreferences } from "../hooks/useChartPreferences.ts";
 import { useTradingStore } from "../services/store.tsx";
 import { getWorkspaceMemorySettings } from "../services/workspace-memory.ts";
+import { isHyperliquidMode } from "../hyperliquid/ui/mode.ts";
 import { useTerminal } from "../terminal/use-terminal.ts";
 import { BottomPanel } from "./trading/BottomPanel.tsx";
 import { ChartPanel } from "./trading/ChartPanel.tsx";
@@ -175,7 +176,9 @@ export function TradingPage() {
   // so split mode is useful immediately for multi-timeframe analysis.
   const [secondarySymbol, setSecondarySymbol] = useState(initialSecondary.symbol ?? selectedSymbol);
   const [secondaryTimeframe, setSecondaryTimeframe] = useState<Timeframe>(initialSecondary.timeframe ?? "1h");
-  const [secondaryIndicators, setSecondaryIndicators] = useState<IndicatorType[]>(initialSecondary.indicators ?? []);
+  const [secondaryIndicators, setSecondaryIndicators] = useState<IndicatorType[]>(() => [
+    ...new Set([...(initialSecondary.indicators ?? []), "custom:htf-candle-range" as IndicatorType]),
+  ]);
   const [secondaryDrawingTool, setSecondaryDrawingTool] = useState<DrawingTool>("none");
   const {
     drawings: secondaryDrawings,
@@ -188,10 +191,11 @@ export function TradingPage() {
   } = useChartDrawings(secondarySymbol, secondaryTimeframe, "secondary");
   const [secondaryPlugins, setSecondaryPlugins] = useState<string[]>(initialSecondary.plugins ?? secondaryPrefs.activePlugins);
   const hadStoredSecondaryRef = useRef(Boolean(initialSecondary.symbol));
-  // Hyperliquid can replace the initial placeholder symbol after its market
-  // list loads. Correct only an invalid secondary symbol; preserve user choice.
+  // Hyperliquid may temporarily omit a stored HIP-3 market, so preserve that
+  // explicit choice there. Other adapters must recover stale symbols saved by
+  // another build (such as xyz:GOLD from the Exness version).
   useEffect(() => {
-    if (hadStoredSecondaryRef.current || symbols.length === 0 || symbols.some((symbol) => symbol.name === secondarySymbol)) return;
+    if ((hadStoredSecondaryRef.current && isHyperliquidMode()) || symbols.length === 0 || symbols.some((symbol) => symbol.name === secondarySymbol)) return;
     const fallback = symbols.find((symbol) => symbol.name === selectedSymbol)?.name ?? symbols[0]?.name;
     if (!fallback) return;
     const timer = window.setTimeout(() => setSecondarySymbol(fallback), 0);
