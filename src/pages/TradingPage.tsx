@@ -397,8 +397,10 @@ export function TradingPage() {
     toggleSecondaryPlugin(id);
   }, [handleTogglePlugin, toggleSecondaryPlugin]);
 
-  const syncLinkedDrawings = useCallback(() => {
-    const merged = [...new Map([...drawings, ...secondaryDrawings].map((drawing) => [drawing.id, drawing])).values()];
+  const syncLinkedDrawings = useCallback((source: "primary" | "secondary") => {
+    const sourceDrawings = source === "primary" ? drawings : secondaryDrawings;
+    const otherDrawings = source === "primary" ? secondaryDrawings : drawings;
+    const merged = [...new Map([...otherDrawings, ...sourceDrawings].map((drawing) => [drawing.id, drawing])).values()];
     replaceDrawings(merged);
     replaceSecondaryDrawings(merged);
   }, [drawings, secondaryDrawings, replaceDrawings, replaceSecondaryDrawings]);
@@ -485,7 +487,7 @@ export function TradingPage() {
           linkingIntentRef.current = linked;
           if (linked) {
             setLinkedSource(activeChart);
-            syncLinkedDrawings();
+            syncLinkedDrawings(activeChart);
             void syncLinkedOverrides(activeChart).then(() => {
               if (linkingRequestRef.current === request) setChartsLinked(true);
             }).catch(() => {
