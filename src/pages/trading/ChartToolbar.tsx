@@ -169,6 +169,7 @@ export function ChartToolbar({
   });
   const symbolSearchRef = useRef<HTMLDivElement>(null);
   const symbolTriggerRef = useRef<HTMLButtonElement>(null);
+  const indicatorMenuRef = useRef<HTMLDivElement>(null);
   const network = useHlSession((s) => s.network);
 
   const openSymbolSearch = () => {
@@ -197,6 +198,22 @@ export function ChartToolbar({
       document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [showSymbolSearch]);
+
+  useEffect(() => {
+    if (!showIndicatorMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!indicatorMenuRef.current?.contains(event.target as Node)) onToggleIndicatorMenu();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onToggleIndicatorMenu();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showIndicatorMenu, onToggleIndicatorMenu]);
 
   const normalizedSymbolFilter = symbolFilter.trim().toLowerCase();
   const filteredSymbols = symbols.filter(
@@ -493,9 +510,12 @@ export function ChartToolbar({
 
       {/* Indicators */}
       {
-        <div className="relative">
+        <div ref={indicatorMenuRef} className="relative">
           <button
+            type="button"
             onClick={onToggleIndicatorMenu}
+            aria-expanded={showIndicatorMenu}
+            aria-controls="chart-indicator-menu"
             className={cn(
               "flex items-center gap-1 px-2 py-1 rounded text-xs",
               activeIndicators.length > 0
@@ -513,7 +533,7 @@ export function ChartToolbar({
           </button>
 
           {showIndicatorMenu && (
-            <div className="fixed inset-x-2 top-24 z-[90] max-h-[75vh] overflow-y-auto bg-card border border-border rounded-lg shadow-xl p-2 space-y-0.5 md:absolute md:inset-x-auto md:top-full md:left-0 md:z-50 md:mt-1 md:w-80">
+            <div id="chart-indicator-menu" className="fixed inset-x-2 top-24 z-[90] max-h-[75vh] overflow-y-auto bg-card border border-border rounded-lg shadow-xl p-2 space-y-0.5 md:absolute md:inset-x-auto md:top-full md:left-0 md:z-50 md:mt-1 md:w-80">
               <IndicatorLibraryMenu key={indicatorScope+":"+(indicatorOverrideScope??indicatorScope)} scope={indicatorScope} overrideScope={indicatorOverrideScope} active={activeIndicators} toggle={(id)=>{onToggleIndicator(id);void playSound("toggle","indicators");}} symbol={selectedSymbol} timeframe={timeframe} replay={isReplaying} previewCandles={previewCandles} />
               {INDICATOR_REGISTRY.map((ind) => (
                 <button

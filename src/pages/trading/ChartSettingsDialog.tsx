@@ -46,6 +46,7 @@ type TabId = "appearance" | "colors" | "trading" | "events" | "sounds" | "memory
 const CHART_COLOR_PRESETS = [
   { name: "OpenCharts Dark", background: "#0b0e14", text: "#a7b0c0", grid: "#202634", crosshair: "#707b8e", up: "#16c784", down: "#ea3943", accent: "#f0b90b" },
   { name: "OpenCharts White", background: "#ffffff", text: "#535b66", grid: "#e8ebf0", crosshair: "#7f8997", up: "#16a673", down: "#e64b55", accent: "#d99b00" },
+  { name: "411", background: "#ffffff", text: "#3f3f3f", grid: "#e5e5e5", crosshair: "#707070", up: "#404040", down: "#000000", accent: "#6b7280" },
   { name: "GitHub Dark", background: "#0d1117", text: "#c9d1d9", grid: "#21262d", crosshair: "#8b949e", up: "#3fb950", down: "#f85149", accent: "#58a6ff" },
   { name: "GitHub Light", background: "#ffffff", text: "#24292f", grid: "#d8dee4", crosshair: "#6e7781", up: "#1a7f37", down: "#cf222e", accent: "#0969da" },
   { name: "Vercel", background: "#000000", text: "#ededed", grid: "#222222", crosshair: "#777777", up: "#00d084", down: "#ff4d4f", accent: "#ffffff" },

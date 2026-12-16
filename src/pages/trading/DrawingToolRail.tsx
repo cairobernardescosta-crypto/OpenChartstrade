@@ -113,7 +113,7 @@ function RailButton({
       )}
     >
       <Icon className="h-4 w-4" />
-    </button>
+      </button>
   );
 }
 
@@ -154,6 +154,12 @@ function RailGroup({
       >
         <Icon className="h-4 w-4" />
       </button>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-1 -top-1 z-10 rounded bg-primary px-1 text-[8px] font-bold leading-3 text-primary-foreground"
+      >
+        G{group.tools.length}
+      </span>
       {open && (
         <div role="menu" aria-label={`${group.label} ferramentas individuais`} className={cn("absolute z-30 min-w-[190px] rounded-md bg-card border border-border shadow-xl py-1", orientation === "vertical" ? "left-full top-0 ml-1" : "left-0 top-full mt-1")}>
           <div className="border-b border-border/60 px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
