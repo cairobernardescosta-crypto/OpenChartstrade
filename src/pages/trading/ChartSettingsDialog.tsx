@@ -43,6 +43,19 @@ export interface ChartSettingsDialogProps {
 
 type TabId = "appearance" | "colors" | "trading" | "events" | "sounds" | "memory" | "challenge";
 
+const CHART_COLOR_PRESETS = [
+  { name: "OpenCharts Dark", background: "#0b0e14", text: "#a7b0c0", grid: "#202634", crosshair: "#707b8e", up: "#16c784", down: "#ea3943", accent: "#f0b90b" },
+  { name: "OpenCharts White", background: "#ffffff", text: "#535b66", grid: "#e8ebf0", crosshair: "#7f8997", up: "#16a673", down: "#e64b55", accent: "#d99b00" },
+  { name: "GitHub Dark", background: "#0d1117", text: "#c9d1d9", grid: "#21262d", crosshair: "#8b949e", up: "#3fb950", down: "#f85149", accent: "#58a6ff" },
+  { name: "GitHub Light", background: "#ffffff", text: "#24292f", grid: "#d8dee4", crosshair: "#6e7781", up: "#1a7f37", down: "#cf222e", accent: "#0969da" },
+  { name: "Vercel", background: "#000000", text: "#ededed", grid: "#222222", crosshair: "#777777", up: "#00d084", down: "#ff4d4f", accent: "#ffffff" },
+  { name: "Claude", background: "#1e1b18", text: "#e8dfd5", grid: "#37312b", crosshair: "#9b8d7e", up: "#8fbf9f", down: "#d97757", accent: "#e5a36f" },
+  { name: "Muse", background: "#151124", text: "#ded8f2", grid: "#302943", crosshair: "#9486b8", up: "#42d6a4", down: "#ff668f", accent: "#a78bfa" },
+  { name: "Ocean", background: "#071923", text: "#c4dce8", grid: "#173646", crosshair: "#719bad", up: "#25d0ab", down: "#ff6b70", accent: "#42b8ff" },
+  { name: "Forest", background: "#101a16", text: "#d2e3d8", grid: "#263a30", crosshair: "#829b8d", up: "#76d69a", down: "#f07868", accent: "#c5d86d" },
+  { name: "Sunset", background: "#20151b", text: "#f0dfe3", grid: "#3b2730", crosshair: "#a7848e", up: "#54d6ac", down: "#ff657a", accent: "#ffb454" },
+] as const;
+
 const TABS: Array<{ id: TabId; label: string; icon: ReactNode }> = [
   { id: "appearance", label: "Appearance", icon: <CandlestickChart className="h-3.5 w-3.5" /> },
   { id: "colors", label: "Colors", icon: <Palette className="h-3.5 w-3.5" /> },
@@ -348,6 +361,44 @@ function ColorsTab({ prefs, isDark }: { prefs: ChartPreferences; isDark: boolean
   const set = useScopedSetter();
   return (
     <div>
+      <SectionTitle>Setups prontos</SectionTitle>
+      <p className="mb-2 text-[10px] text-muted-foreground">
+        Paletas inspiradas em temas conhecidos. Aplicar uma delas oculta as linhas de grade e mantém o símbolo visível.
+      </p>
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        {CHART_COLOR_PRESETS.map((preset) => (
+          <button
+            key={preset.name}
+            type="button"
+            title={`Aplicar tema ${preset.name}`}
+            onClick={() => set({
+              colorBackground: preset.background,
+              colorGrid: preset.grid,
+              colorScaleText: preset.text,
+              colorCrosshair: preset.crosshair,
+              colorBidLine: preset.up,
+              colorAskLine: preset.down,
+              colorPositionLong: preset.up,
+              colorPositionShort: preset.down,
+              colorOrderLine: preset.accent,
+              colorTpLine: preset.up,
+              colorSlLine: preset.down,
+              candleUpColor: preset.up,
+              candleDownColor: preset.down,
+              showGrid: false,
+              showWatermark: true,
+            })}
+            className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-left text-[11px] text-foreground hover:border-primary/60 hover:bg-secondary/60"
+          >
+            <span>{preset.name}</span>
+            <span className="flex shrink-0 gap-1" aria-hidden="true">
+              {[preset.background, preset.up, preset.down, preset.accent].map((color) => (
+                <span key={color} className="h-3.5 w-3.5 rounded-full border border-white/15" style={{ backgroundColor: color }} />
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
       <ElementColorRows prefs={prefs} theme={theme} />
       <LineColorRows prefs={prefs} theme={theme} />
       <SectionTitle>Candles</SectionTitle>
