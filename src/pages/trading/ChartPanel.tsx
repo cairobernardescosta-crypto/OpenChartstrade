@@ -381,7 +381,7 @@ function intervalSecOf(tf: Timeframe): number {
   return (TF_INTERVAL_MS[tf] ?? 60_000) / 1000;
 }
 
-/** Finds only short, isolated holes. Large breaks may be normal market closures. */
+/** Finds missing bars in the recent window; only the source can supply replacements. */
 function findRepairableCandleGaps(candles: readonly Candle[], intervalSec: number, windowSeconds = 18 * 60 * 60): Array<{ from: number; to: number; bars: number }> {
   const scanLimit = Math.ceil(windowSeconds / intervalSec) + 3;
   const rows = candles.slice(-scanLimit)
@@ -398,7 +398,7 @@ function findRepairableCandleGaps(candles: readonly Candle[], intervalSec: numbe
     const previous = recentRows[index - 1]!.time;
     const current = recentRows[index]!.time;
     const missing = Math.round((current - previous) / intervalSec) - 1;
-    if (missing > 0 && missing <= 3 && Math.abs(current - previous - (missing + 1) * intervalSec) < intervalSec * 0.1) {
+    if (missing > 0 && Math.abs(current - previous - (missing + 1) * intervalSec) < intervalSec * 0.1) {
       candidates.push({ from: previous + intervalSec, to: current, bars: missing });
     }
   }
@@ -1387,31 +1387,34 @@ export function ChartPanel({
       return;
     }
     const gaps = findRepairableCandleGaps(allCandles, intervalSecOf(timeframe));
+    if (gaps.length === 0) {
+      publishStatus("active", "Verificado: nenhuma lacuna nas últimas 18 horas.");
+      return;
+    }
+    const firstGap = gaps[0]!;
+    const lastGap = gaps[gaps.length - 1]!;
+    const gapSignature = gaps.map(({ from, to }) => `${from}-${to}`).join(",");
+    const attemptKey = `${view}:${gapSignature}`;
     const attemptsForView = [...candleRepairAttemptsRef.current].filter((key) => key.startsWith(`${view}:`)).length;
+    if (candleRepairAttemptsRef.current.has(attemptKey)) {
+      publishStatus("partial", `${gaps.length} lacuna(s) continuam visíveis: a fonte não forneceu candles para esses horários.`);
+      return;
+    }
     if (attemptsForView >= 5) {
-      publishStatus("active", "Verificadas até 5 lacunas curtas nas últimas 18 horas.");
+      publishStatus("partial", `${gaps.length} lacuna(s) permanecem nas últimas 18 horas após 5 consultas à fonte.`);
       return;
     }
-    const gap = [...gaps].reverse().find((candidate) =>
-      !candleRepairAttemptsRef.current.has(`${view}:${candidate.from}:${candidate.to}`),
-    );
-    if (!gap) {
-      if (gaps.length > 0) return;
-      publishStatus("active", "Verificado: nenhuma lacuna curta nas últimas 18 horas.");
-      return;
-    }
-    const attemptKey = `${view}:${gap.from}:${gap.to}`;
-    if (candleRepairAttemptsRef.current.has(attemptKey)) return;
     candleRepairAttemptsRef.current.add(attemptKey);
-    publishStatus("loading", `Buscando ${gap.bars} intervalo(s) ausente(s) nas últimas 18 horas.`);
+    const missingBars = gaps.reduce((total, gap) => total + gap.bars, 0);
+    publishStatus("loading", `Detectadas ${gaps.length} lacuna(s) (${missingBars} candle(s)); buscando o histórico das últimas 18 horas na mesma fonte.`);
     void api.getCandles(selectedSymbol, timeframe, undefined, {
-      fromMs: gap.from * 1000,
-      toMs: gap.to * 1000,
+      fromMs: firstGap.from * 1000,
+      toMs: lastGap.to * 1000,
     }).then((rows) => {
       if (`${selectedSymbol}:${timeframe}` !== view) return;
       const recovered = rows.filter((row) => {
         const time = candleTimeSeconds(row);
-        return time >= gap.from && time < gap.to && isValidOhlcv(row);
+        return time >= firstGap.from && time < lastGap.to && isValidOhlcv(row);
       });
       if (recovered.length > 0) {
         setCandleRepairExtra((current) => {
@@ -1420,9 +1423,9 @@ export function ChartPanel({
           for (const bar of recovered) byTime.set(candleTimeSeconds(bar), bar);
           return { view, bars: [...byTime.values()].sort((a, b) => candleTimeSeconds(a) - candleTimeSeconds(b)) };
         });
-        publishStatus("active", `${recovered.length} candle(s) recuperado(s) da fonte conectada.`);
+        publishStatus("loading", `${recovered.length} candle(s) recebido(s) da fonte; verificando as lacunas restantes.`);
       } else {
-        publishStatus("active", "A fonte não retornou candles para esse intervalo; pode ser período sem negociação.");
+        publishStatus("partial", `${gaps.length} lacuna(s) detectada(s); a fonte não retornou candles para esses horários.`);
       }
       setCandleRepairCycle((cycle) => cycle + 1);
     }).catch(() => {
