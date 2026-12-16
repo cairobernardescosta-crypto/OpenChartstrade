@@ -23,8 +23,8 @@ export function applyMinimalVisualCandleCorrection(
   const candidates: Array<{ index: number; gap: number; anchor: number }> = [];
 
   // Detect detached candles whose full range does not touch the previous close.
-  // The display-only estimate aligns their open to that close; amber marks it.
-  // Source OHLC values and indicator calculations stay untouched.
+  // Preserve the real open/close body and extend only the estimated wick to
+  // bridge the visual gap. Source OHLC and indicator calculations stay intact.
   for (let index = 1; index < candles.length - 1; index += 1) {
     const current = candles[index]!;
     if (Number(current.time) < windowStart) continue;
@@ -44,9 +44,8 @@ export function applyMinimalVisualCandleCorrection(
     const current = candles[index]!;
     corrected[index] = {
       ...current,
-      open: anchor,
-      high: Math.max(Number(current.high), Number(current.open), anchor),
-      low: Math.min(Number(current.low), Number(current.open), anchor),
+      high: Math.max(Number(current.high), anchor),
+      low: Math.min(Number(current.low), anchor),
       color: "#c89b42",
       borderColor: "#f1c46b",
       wickColor: "#f1c46b",
