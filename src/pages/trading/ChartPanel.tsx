@@ -1178,6 +1178,7 @@ export function ChartPanel({
   });
   const [candleRepairCycle, setCandleRepairCycle] = useState(0);
   const candleRepairAttemptsRef = useRef(new Set<string>());
+  const candleRepairPendingRef = useRef(new Set<string>());
   const loadMoreRef = useRef<LoadMoreState>({
     loading: false,
     noMoreData: false,
@@ -1370,7 +1371,9 @@ export function ChartPanel({
     const extra =
       historicalExtra.view === `${selectedSymbol}:${timeframe}` ? historicalExtra.bars : [];
     const repairs = candleRepairExtra.view === `${selectedSymbol}:${timeframe}` ? candleRepairExtra.bars : [];
-    return extra.length === 0 && repairs.length === 0 ? candles : [...extra, ...repairs, ...candles];
+    // Authoritative historical rows must come last so they replace stale or
+    // malformed rows with the same timestamp during chart-data de-duplication.
+    return extra.length === 0 && repairs.length === 0 ? candles : [...extra, ...candles, ...repairs];
   }, [historicalExtra, candleRepairExtra, candles, selectedSymbol, timeframe]);
   const { chartData, volumeData } = useChartData(allCandles, colors);
 
@@ -1390,34 +1393,48 @@ export function ChartPanel({
       return;
     }
     const gaps = findRepairableCandleGaps(allCandles, intervalSecOf(timeframe));
-    if (gaps.length === 0) {
-      publishStatus("active", "Verificado: nenhuma lacuna nas últimas 18 horas.");
+    const refreshKey = `${view}:last18h-refresh`;
+    if (candleRepairPendingRef.current.has(view)) return;
+    if (candleRepairAttemptsRef.current.has(refreshKey)) {
+      publishStatus(
+        gaps.length > 0 ? "partial" : "active",
+        gaps.length > 0
+          ? `${gaps.length} lacuna(s) permanecem após atualizar o histórico; a fonte não forneceu candles para esses horários.`
+          : "Histórico das últimas 18 horas conferido; nenhuma lacuna de tempo encontrada.",
+      );
       return;
     }
-    const firstGap = gaps[0]!;
-    const lastGap = gaps[gaps.length - 1]!;
-    const gapSignature = gaps.map(({ from, to }) => `${from}-${to}`).join(",");
-    const attemptKey = `${view}:${gapSignature}`;
+    const latestTime = Number(chartData[chartData.length - 1]?.time);
+    const intervalSec = intervalSecOf(timeframe);
+    if (!Number.isFinite(latestTime) || latestTime <= 0) {
+      publishStatus("error", "Não foi possível determinar o horário dos candles para atualizar o histórico.");
+      return;
+    }
+    const windowStart = latestTime - 18 * 60 * 60;
+    const windowEnd = latestTime + intervalSec;
     const attemptsForView = [...candleRepairAttemptsRef.current].filter((key) => key.startsWith(`${view}:`)).length;
-    if (candleRepairAttemptsRef.current.has(attemptKey)) {
-      publishStatus("partial", `${gaps.length} lacuna(s) continuam visíveis: a fonte não forneceu candles para esses horários.`);
-      return;
-    }
     if (attemptsForView >= 5) {
       publishStatus("partial", `${gaps.length} lacuna(s) permanecem nas últimas 18 horas após 5 consultas à fonte.`);
       return;
     }
-    candleRepairAttemptsRef.current.add(attemptKey);
+    candleRepairAttemptsRef.current.add(refreshKey);
+    candleRepairPendingRef.current.add(view);
     const missingBars = gaps.reduce((total, gap) => total + gap.bars, 0);
-    publishStatus("loading", `Detectadas ${gaps.length} lacuna(s) (${missingBars} candle(s)); buscando o histórico das últimas 18 horas na mesma fonte.`);
+    publishStatus(
+      "loading",
+      gaps.length > 0
+        ? `Detectadas ${gaps.length} lacuna(s) (${missingBars} candle(s)); atualizando as últimas 18 horas pela mesma fonte.`
+        : "Conferindo e atualizando os candles das últimas 18 horas pela mesma fonte.",
+    );
     void api.getCandles(selectedSymbol, timeframe, undefined, {
-      fromMs: firstGap.from * 1000,
-      toMs: lastGap.to * 1000,
+      fromMs: windowStart * 1000,
+      toMs: windowEnd * 1000,
     }).then((rows) => {
+      candleRepairPendingRef.current.delete(view);
       if (`${selectedSymbol}:${timeframe}` !== view) return;
       const recovered = rows.filter((row) => {
         const time = candleTimeSeconds(row);
-        return time >= firstGap.from && time < lastGap.to && isValidOhlcv(row);
+        return time >= windowStart && time < windowEnd && isValidOhlcv(row);
       });
       if (recovered.length > 0) {
         setCandleRepairExtra((current) => {
@@ -1426,12 +1443,18 @@ export function ChartPanel({
           for (const bar of recovered) byTime.set(candleTimeSeconds(bar), bar);
           return { view, bars: [...byTime.values()].sort((a, b) => candleTimeSeconds(a) - candleTimeSeconds(b)) };
         });
-        publishStatus("loading", `${recovered.length} candle(s) recebido(s) da fonte; verificando as lacunas restantes.`);
+        publishStatus("loading", `${recovered.length} candle(s) atualizados pela fonte; conferindo o gráfico.`);
       } else {
-        publishStatus("partial", `${gaps.length} lacuna(s) detectada(s); a fonte não retornou candles para esses horários.`);
+        publishStatus(
+          gaps.length > 0 ? "partial" : "active",
+          gaps.length > 0
+            ? `${gaps.length} lacuna(s) detectada(s); a fonte não retornou candles para esses horários.`
+            : "Histórico conferido; a fonte não enviou candles novos para as últimas 18 horas.",
+        );
       }
       setCandleRepairCycle((cycle) => cycle + 1);
     }).catch(() => {
+      candleRepairPendingRef.current.delete(view);
       if (`${selectedSymbol}:${timeframe}` === view) {
         publishStatus("error", "Falha na consulta ao histórico; nenhum candle artificial foi criado.");
         setCandleRepairCycle((cycle) => cycle + 1);
