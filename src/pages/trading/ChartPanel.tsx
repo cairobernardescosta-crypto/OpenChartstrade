@@ -71,7 +71,7 @@ import { useIndicators } from "./useIndicators.ts";
 import type { OverrideScope } from "../../lib/indicator-sdk/instances";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
 import { useSlTpDrag } from "./useSlTpDrag.ts";
-import { useChartData } from "./chartData.ts";
+import { applyMinimalVisualCandleCorrection, useChartData } from "./chartData.ts";
 import { formatChartTick, formatChartTime } from "./chart-time.ts";
 import {
   formatCountdown,
@@ -1376,6 +1376,10 @@ export function ChartPanel({
     return extra.length === 0 && repairs.length === 0 ? candles : [...extra, ...candles, ...repairs];
   }, [historicalExtra, candleRepairExtra, candles, selectedSymbol, timeframe]);
   const { chartData, volumeData } = useChartData(allCandles, colors);
+  const { candles: displayChartData, adjusted: visuallyAdjustedCandles } = useMemo(
+    () => applyMinimalVisualCandleCorrection(chartData, chartPrefs.candleCorrectionEnabled),
+    [chartData, chartPrefs.candleCorrectionEnabled],
+  );
 
   useEffect(() => {
     const view = `${selectedSymbol}:${timeframe}`;
@@ -1397,10 +1401,12 @@ export function ChartPanel({
     if (candleRepairPendingRef.current.has(view)) return;
     if (candleRepairAttemptsRef.current.has(refreshKey)) {
       publishStatus(
-        gaps.length > 0 ? "partial" : "active",
+        gaps.length > 0 ? "partial" : visuallyAdjustedCandles > 0 ? "estimated" : "active",
         gaps.length > 0
-          ? `${gaps.length} lacuna(s) permanecem após atualizar o histórico; a fonte não forneceu candles para esses horários.`
-          : "Histórico das últimas 18 horas conferido; nenhuma lacuna de tempo encontrada.",
+          ? `${gaps.length} lacuna(s) permanecem após atualizar o histórico; ${visuallyAdjustedCandles} ajuste(s) visual(is) estimado(s).`
+          : visuallyAdjustedCandles > 0
+            ? `${visuallyAdjustedCandles} candle(s) com salto na abertura receberam estimativa visual mínima (marcados em âmbar); os dados originais e indicadores não foram alterados.`
+            : "Histórico das últimas 18 horas conferido; nenhuma lacuna de tempo ou salto relevante encontrado.",
       );
       return;
     }
@@ -1446,10 +1452,12 @@ export function ChartPanel({
         publishStatus("loading", `${recovered.length} candle(s) atualizados pela fonte; conferindo o gráfico.`);
       } else {
         publishStatus(
-          gaps.length > 0 ? "partial" : "active",
+          gaps.length > 0 ? "partial" : visuallyAdjustedCandles > 0 ? "estimated" : "active",
           gaps.length > 0
             ? `${gaps.length} lacuna(s) detectada(s); a fonte não retornou candles para esses horários.`
-            : "Histórico conferido; a fonte não enviou candles novos para as últimas 18 horas.",
+            : visuallyAdjustedCandles > 0
+              ? `${visuallyAdjustedCandles} candle(s) receberam estimativa visual mínima e estão marcados em âmbar.`
+              : "Histórico conferido; a fonte não enviou candles novos e não há lacunas de tempo.",
         );
       }
       setCandleRepairCycle((cycle) => cycle + 1);
@@ -1460,7 +1468,7 @@ export function ChartPanel({
         setCandleRepairCycle((cycle) => cycle + 1);
       }
     });
-  }, [allCandles, chartData, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
+  }, [allCandles, chartData, visuallyAdjustedCandles, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
 
   const {
     newsConfig,
@@ -1975,7 +1983,7 @@ export function ChartPanel({
     const loadKey = `${selectedSymbol}:${timeframe}`;
     const isNewChart = lastLoadKeyRef.current !== loadKey;
 
-    series.setData(chartData);
+    series.setData(displayChartData);
     volumeSeriesRef.current?.setData(volumeData);
     // These two refs are bookkeeping for the lightweight-charts instance — the
     // external system this effect synchronises — not render state. The React
@@ -1998,7 +2006,7 @@ export function ChartPanel({
     liveCandleTsRef.current = 0;
     replayBufferedLive(buffered, chartData, ctx);
     return scheduleStaleRefetch(chartData, ctx);
-  }, [chartData, volumeData, selectedSymbol, timeframe, makeRtCtx]);
+  }, [chartData, displayChartData, volumeData, selectedSymbol, timeframe, makeRtCtx]);
 
   // ── Real-time candle updates ──────────────────────────
 

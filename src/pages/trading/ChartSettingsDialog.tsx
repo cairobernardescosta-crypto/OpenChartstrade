@@ -43,7 +43,7 @@ export interface ChartSettingsDialogProps {
 }
 
 export type CandleCorrectionStatus = {
-  phase: "disabled" | "loading" | "active" | "partial" | "error";
+  phase: "disabled" | "loading" | "active" | "estimated" | "partial" | "error";
   message: string;
 };
 
@@ -248,14 +248,14 @@ function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferen
       />
       <ToggleRow
         label="Candle corrector"
-        hint="Finds and retrieves missing candles from the same source, limited to the latest 18 hours. It never invents prices."
+        hint="Refreshes the latest 18 hours; slight estimated opening adjustments are shown in amber. Source data and indicators stay unchanged."
         checked={prefs.candleCorrectionEnabled}
         onChange={(v) => set({ candleCorrectionEnabled: v })}
       />
       {candleCorrectionStatus && (
         <div role={candleCorrectionStatus.phase === "error" ? "alert" : "status"} className="-mt-1 mb-2 flex items-center gap-2 text-[10px] text-muted-foreground">
-          <span className={cn("shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-semibold tracking-wide", candleCorrectionStatus.phase === "active" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-400", candleCorrectionStatus.phase === "loading" && "animate-pulse border-sky-500/40 bg-sky-500/10 text-sky-400", candleCorrectionStatus.phase === "disabled" && "border-border bg-secondary text-muted-foreground", (candleCorrectionStatus.phase === "partial" || candleCorrectionStatus.phase === "error") && "border-amber-500/40 bg-amber-500/10 text-amber-400")}>
-            {candleCorrectionStatus.phase === "active" ? "ATIVO" : candleCorrectionStatus.phase === "loading" ? "CARREGANDO" : candleCorrectionStatus.phase === "disabled" ? "DESATIVADO" : candleCorrectionStatus.phase === "partial" ? "LACUNAS" : "FALHA"}
+          <span className={cn("shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-semibold tracking-wide", candleCorrectionStatus.phase === "active" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-400", candleCorrectionStatus.phase === "estimated" && "border-amber-500/40 bg-amber-500/10 text-amber-400", candleCorrectionStatus.phase === "loading" && "animate-pulse border-sky-500/40 bg-sky-500/10 text-sky-400", candleCorrectionStatus.phase === "disabled" && "border-border bg-secondary text-muted-foreground", (candleCorrectionStatus.phase === "partial" || candleCorrectionStatus.phase === "error") && "border-amber-500/40 bg-amber-500/10 text-amber-400")}>
+            {candleCorrectionStatus.phase === "active" ? "ATIVO" : candleCorrectionStatus.phase === "estimated" ? "ESTIMADO" : candleCorrectionStatus.phase === "loading" ? "CARREGANDO" : candleCorrectionStatus.phase === "disabled" ? "DESATIVADO" : candleCorrectionStatus.phase === "partial" ? "LACUNAS" : "FALHA"}
           </span>
           <span>{candleCorrectionStatus.message}</span>
         </div>
