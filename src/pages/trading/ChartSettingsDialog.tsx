@@ -248,7 +248,7 @@ function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferen
       />
       <ToggleRow
         label="Candle corrector"
-        hint="Refreshes the latest 18 hours; slight estimated opening adjustments are shown in amber. Source data and indicators stay unchanged."
+        hint="Detached candles get a small estimated amber wick to the previous close. Source data and indicators stay unchanged."
         checked={prefs.candleCorrectionEnabled}
         onChange={(v) => set({ candleCorrectionEnabled: v })}
       />

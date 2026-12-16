@@ -18,35 +18,35 @@ export function applyMinimalVisualCandleCorrection(
   const ranges = recent.slice(-120).map((candle) => Math.max(0, candle.high - candle.low)).filter((range) => range > 0).sort((a, b) => a - b);
   const typicalRange = ranges.length ? ranges[Math.floor(ranges.length / 2)]! : Math.abs(Number(candles[candles.length - 1]!.close)) * 0.0001;
   const referencePrice = Math.abs(Number(candles[candles.length - 1]!.close));
-  const jumpThreshold = Math.max(typicalRange * 1.1, referencePrice * 0.000025);
-  const maxAdjustment = Math.max(typicalRange * 0.25, referencePrice * 0.00002);
+  const jumpThreshold = Math.max(typicalRange * 0.25, referencePrice * 0.00001);
   const corrected = [...candles];
-  const candidates: Array<{ index: number; jump: number }> = [];
+  const candidates: Array<{ index: number; gap: number; anchor: number }> = [];
 
-  // A small, display-only nudge toward the previous close makes abrupt opening
-  // discontinuities easier to read. The original OHLC data and indicators stay
-  // untouched; amber marks every estimated candle.
+  // Detect detached candles whose full wick range does not touch the previous
+  // close. A marked amber wick visually bridges only that empty price interval.
+  // The original OHLC data and indicators stay untouched.
   for (let index = 1; index < candles.length - 1; index += 1) {
     const current = candles[index]!;
     if (Number(current.time) < windowStart) continue;
     const previous = candles[index - 1]!;
-    const jump = Number(current.open) - Number(previous.close);
-    if (!Number.isFinite(jump) || Math.abs(jump) <= jumpThreshold) continue;
-    candidates.push({ index, jump });
+    const previousClose = Number(previous.close);
+    const candleLow = Number(current.low);
+    const candleHigh = Number(current.high);
+    const gapUp = candleLow - previousClose;
+    const gapDown = previousClose - candleHigh;
+    if (gapUp > jumpThreshold) candidates.push({ index, gap: gapUp, anchor: previousClose });
+    else if (gapDown > jumpThreshold) candidates.push({ index, gap: gapDown, anchor: previousClose });
   }
-  // Keep the experiment subtle: mark at most the 12 strongest opening jumps.
-  candidates.sort((a, b) => Math.abs(b.jump) - Math.abs(a.jump));
+  // Keep the experiment subtle: mark at most the 12 strongest detached candles.
+  candidates.sort((a, b) => b.gap - a.gap);
   const selected = candidates.slice(0, 12);
-  for (const { index, jump } of selected) {
+  for (const { index, anchor } of selected) {
     const current = candles[index]!;
-    const amount = Math.sign(jump) * Math.min(Math.abs(jump) * 0.12, maxAdjustment);
-    const open = Number(current.open) - amount;
     corrected[index] = {
       ...current,
-      open,
-      high: Math.max(Number(current.high), open),
-      low: Math.min(Number(current.low), open),
-      color: "#d6a84f",
+      high: Math.max(Number(current.high), anchor),
+      low: Math.min(Number(current.low), anchor),
+      color: "#c89b42",
       borderColor: "#f1c46b",
       wickColor: "#f1c46b",
     };
