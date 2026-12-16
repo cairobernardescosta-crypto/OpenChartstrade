@@ -39,6 +39,7 @@ export interface ChartSettingsDialogProps {
   onOpenNewsConfig: () => void;
   /** Whether the account has challenge metrics (controls the Challenge tab note). */
   hasAccount: boolean;
+  candleCorrectionStatus?: string;
 }
 
 type TabId = "appearance" | "colors" | "trading" | "events" | "sounds" | "memory" | "challenge";
@@ -229,7 +230,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function AppearanceTab({ prefs }: { prefs: ChartPreferences }) {
+function AppearanceTab({ prefs, candleCorrectionStatus }: { prefs: ChartPreferences; candleCorrectionStatus?: string }) {
   const set = useScopedSetter();
   return (
     <div>
@@ -240,6 +241,17 @@ function AppearanceTab({ prefs }: { prefs: ChartPreferences }) {
         checked={prefs.showCandleBorders}
         onChange={(v) => set({ showCandleBorders: v })}
       />
+      <ToggleRow
+        label="Candle corrector"
+        hint="Validates OHLC and fills short gaps from the same market data source; it never invents prices."
+        checked={prefs.candleCorrectionEnabled}
+        onChange={(v) => set({ candleCorrectionEnabled: v })}
+      />
+      {candleCorrectionStatus && (
+        <p role="status" className="-mt-1 mb-2 text-[10px] text-muted-foreground">
+          {candleCorrectionStatus}
+        </p>
+      )}
       <SectionTitle>Chart elements</SectionTitle>
       <ToggleRow
         label="Volume"
@@ -538,10 +550,10 @@ function TabBody({
   tab: TabId;
   props: Pick<
     ChartSettingsDialogProps,
-    "prefs" | "isDark" | "activePlugins" | "onTogglePlugin" | "onOpenNewsConfig" | "hasAccount"
+    "prefs" | "isDark" | "activePlugins" | "onTogglePlugin" | "onOpenNewsConfig" | "hasAccount" | "candleCorrectionStatus"
   > & { onClose: () => void };
 }) {
-  if (tab === "appearance") return <AppearanceTab prefs={props.prefs} />;
+  if (tab === "appearance") return <AppearanceTab prefs={props.prefs} candleCorrectionStatus={props.candleCorrectionStatus} />;
   if (tab === "colors") return <ColorsTab prefs={props.prefs} isDark={props.isDark} />;
   if (tab === "trading") return <TradingTab prefs={props.prefs} />;
   if (tab === "events") {

@@ -47,6 +47,8 @@ export interface ChartPreferences {
   showWatermark: boolean;
   showCountdown: boolean;
   showOhlcLegend: boolean;
+  /** Validate live candles and backfill short missing intervals from the same feed. */
+  candleCorrectionEnabled: boolean;
   // ── Challenge-aware overlays ──
   /** Master switch for rule-derived price lines (daily loss / max DD / target). */
   challengeOverlay: boolean;
@@ -89,6 +91,7 @@ const DEFAULT_CHART_PREFS: ChartPreferences = {
   showWatermark: true,
   showCountdown: true,
   showOhlcLegend: true,
+  candleCorrectionEnabled: true,
   challengeOverlay: false,
   challengeDailyLossLine: false,
   challengeMaxDrawdownLine: false,
@@ -109,6 +112,7 @@ const BOOL_PREF_KEYS = [
   "showWatermark",
   "showCountdown",
   "showOhlcLegend",
+  "candleCorrectionEnabled",
   "challengeOverlay",
   "challengeDailyLossLine",
   "challengeMaxDrawdownLine",

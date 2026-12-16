@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { useChartPreferences } from "../../hooks/useChartPreferences.ts";
+import { candleTimeSeconds, isValidOhlcv } from "../../lib/market-data/candle-integrity.ts";
 import { BandsIndicator } from "../../lib/chart-plugins/bands-indicator/bands-indicator.ts";
 import { DeltaTooltipPrimitive } from "../../lib/chart-plugins/delta-tooltip/delta-tooltip.ts";
 import {
@@ -380,6 +381,26 @@ function intervalSecOf(tf: Timeframe): number {
   return (TF_INTERVAL_MS[tf] ?? 60_000) / 1000;
 }
 
+/** Finds only short, isolated holes. Large breaks may be normal market closures. */
+function findRepairableCandleGaps(candles: readonly Candle[], intervalSec: number): Array<{ from: number; to: number; bars: number }> {
+  const rows = candles
+    .filter(isValidOhlcv)
+    .map((candle) => ({ time: candleTimeSeconds(candle) }))
+    .filter((candle) => Number.isFinite(candle.time))
+    .sort((a, b) => a.time - b.time)
+    .slice(-300);
+  const candidates: Array<{ from: number; to: number; bars: number }> = [];
+  for (let index = 1; index < rows.length; index += 1) {
+    const previous = rows[index - 1]!.time;
+    const current = rows[index]!.time;
+    const missing = Math.round((current - previous) / intervalSec) - 1;
+    if (missing > 0 && missing <= 3 && Math.abs(current - previous - (missing + 1) * intervalSec) < intervalSec * 0.1) {
+      candidates.push({ from: previous + intervalSec, to: current, bars: missing });
+    }
+  }
+  return candidates;
+}
+
 // Paint the authoritative server volume bar for the current candle.
 function paintServerVolume(live: LiveCandleData, barTime: Time, ctx: RtCtx): void {
   if (!ctx.volume || live.volume == null) return;
@@ -399,6 +420,10 @@ function paintServerVolume(live: LiveCandleData, barTime: Time, ctx: RtCtx): voi
 function applyServerCandle(live: LiveCandleData, ctx: RtCtx): void {
   const ts = toUnixSeconds(live.timestamp);
   if (Number.isNaN(ts) || ts <= 0 || !ctx.lastCandle.current) return;
+  if (!isValidOhlcv({ time: ts, open: live.open, high: live.high, low: live.low, close: live.close, volume: live.volume })) {
+    requestGapRefetch(ctx.gapAt, ctx.qc, ctx.symbol, ctx.timeframe);
+    return;
+  }
   if (ts - (ctx.lastCandle.current.time as number) > intervalSecOf(ctx.timeframe) * 1.5) {
     requestGapRefetch(ctx.gapAt, ctx.qc, ctx.symbol, ctx.timeframe);
   }
@@ -1135,6 +1160,16 @@ export function ChartPanel({
     view: `${selectedSymbol}:${timeframe}`,
     bars: [],
   });
+  const [candleRepairExtra, setCandleRepairExtra] = useState<{ view: string; bars: Candle[] }>({
+    view: `${selectedSymbol}:${timeframe}`,
+    bars: [],
+  });
+  const [candleCorrectionStatus, setCandleCorrectionStatus] = useState<{ view: string; message: string }>({
+    view: `${selectedSymbol}:${timeframe}`,
+    message: "Aguardando candles do gráfico.",
+  });
+  const [candleRepairCycle, setCandleRepairCycle] = useState(0);
+  const candleRepairAttemptsRef = useRef(new Set<string>());
   const loadMoreRef = useRef<LoadMoreState>({
     loading: false,
     noMoreData: false,
@@ -1326,9 +1361,65 @@ export function ChartPanel({
     // so a view switch can never mix stale out-of-range candles into the chart.
     const extra =
       historicalExtra.view === `${selectedSymbol}:${timeframe}` ? historicalExtra.bars : [];
-    return extra.length === 0 ? candles : [...extra, ...candles];
-  }, [historicalExtra, candles, selectedSymbol, timeframe]);
+    const repairs = candleRepairExtra.view === `${selectedSymbol}:${timeframe}` ? candleRepairExtra.bars : [];
+    return extra.length === 0 && repairs.length === 0 ? candles : [...extra, ...repairs, ...candles];
+  }, [historicalExtra, candleRepairExtra, candles, selectedSymbol, timeframe]);
   const { chartData, volumeData } = useChartData(allCandles, colors);
+
+  useEffect(() => {
+    const view = `${selectedSymbol}:${timeframe}`;
+    if (!chartPrefs.candleCorrectionEnabled) {
+      setCandleCorrectionStatus({ view, message: "Correção automática desativada." });
+      return;
+    }
+    const gaps = findRepairableCandleGaps(allCandles, intervalSecOf(timeframe));
+    const attemptsForView = [...candleRepairAttemptsRef.current].filter((key) => key.startsWith(`${view}:`)).length;
+    if (attemptsForView >= 5) {
+      setCandleCorrectionStatus({ view, message: "Foram verificadas até 5 lacunas curtas; outras podem ser períodos sem negociação." });
+      return;
+    }
+    const gap = [...gaps].reverse().find((candidate) =>
+      !candleRepairAttemptsRef.current.has(`${view}:${candidate.from}:${candidate.to}`),
+    );
+    if (!gap) {
+      if (gaps.length > 0) return;
+      setCandleCorrectionStatus((current) => current.view === view && (current.message === "Aguardando candles do gráfico." || current.message.startsWith("Verificando"))
+        ? { view, message: "Verificação concluída; sem lacunas curtas identificadas." }
+        : current);
+      return;
+    }
+    const attemptKey = `${view}:${gap.from}:${gap.to}`;
+    if (candleRepairAttemptsRef.current.has(attemptKey)) return;
+    candleRepairAttemptsRef.current.add(attemptKey);
+    setCandleCorrectionStatus({ view, message: `Verificando ${gap.bars} intervalo(s) ausente(s)...` });
+    void api.getCandles(selectedSymbol, timeframe, undefined, {
+      fromMs: gap.from * 1000,
+      toMs: gap.to * 1000,
+    }).then((rows) => {
+      if (`${selectedSymbol}:${timeframe}` !== view) return;
+      const recovered = rows.filter((row) => {
+        const time = candleTimeSeconds(row);
+        return time >= gap.from && time < gap.to && isValidOhlcv(row);
+      });
+      if (recovered.length > 0) {
+        setCandleRepairExtra((current) => {
+          const previous = current.view === view ? current.bars : [];
+          const byTime = new Map(previous.map((bar) => [candleTimeSeconds(bar), bar]));
+          for (const bar of recovered) byTime.set(candleTimeSeconds(bar), bar);
+          return { view, bars: [...byTime.values()].sort((a, b) => candleTimeSeconds(a) - candleTimeSeconds(b)) };
+        });
+        setCandleCorrectionStatus({ view, message: `${recovered.length} candle(s) recuperado(s) da fonte conectada.` });
+      } else {
+        setCandleCorrectionStatus({ view, message: "A fonte não retornou candles para o intervalo; pode ser um período sem negociação." });
+      }
+      setCandleRepairCycle((cycle) => cycle + 1);
+    }).catch(() => {
+      if (`${selectedSymbol}:${timeframe}` === view) {
+        setCandleCorrectionStatus({ view, message: "Não foi possível consultar o histórico agora; candles artificiais não foram criados." });
+        setCandleRepairCycle((cycle) => cycle + 1);
+      }
+    });
+  }, [allCandles, candleRepairCycle, chartPrefs.candleCorrectionEnabled, selectedSymbol, timeframe]);
 
   const {
     newsConfig,
@@ -2126,6 +2217,7 @@ export function ChartPanel({
         onTogglePlugin={onTogglePlugin}
         onOpenNewsConfig={() => setShowNewsConfigDialog(true)}
         hasAccount={!!accountId}
+        candleCorrectionStatus={candleCorrectionStatus.view === `${selectedSymbol}:${timeframe}` ? candleCorrectionStatus.message : "Aguardando candles do gráfico."}
       />
 
       {/* Chart container — cursor is managed imperatively by DrawingToolsManager */}
