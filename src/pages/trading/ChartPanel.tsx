@@ -1405,7 +1405,7 @@ export function ChartPanel({
         gaps.length > 0
           ? `${gaps.length} lacuna(s) permanecem após atualizar o histórico; ${visuallyAdjustedCandles} ajuste(s) visual(is) estimado(s).`
           : visuallyAdjustedCandles > 0
-          ? `${visuallyAdjustedCandles} candle(s) descolado(s) receberam um pavio estimado até o fechamento anterior (âmbar); os dados originais e indicadores não foram alterados.`
+          ? `${visuallyAdjustedCandles} candle(s) descolado(s) tiveram a abertura visual alinhada ao fechamento anterior (âmbar); os dados originais e indicadores não foram alterados.`
             : "Histórico das últimas 18 horas conferido; nenhuma lacuna de tempo ou salto relevante encontrado.",
       );
       return;
@@ -1456,7 +1456,7 @@ export function ChartPanel({
           gaps.length > 0
             ? `${gaps.length} lacuna(s) detectada(s); a fonte não retornou candles para esses horários.`
             : visuallyAdjustedCandles > 0
-              ? `${visuallyAdjustedCandles} candle(s) descolado(s) receberam um pavio estimado até o fechamento anterior (âmbar).`
+              ? `${visuallyAdjustedCandles} candle(s) descolado(s) tiveram a abertura visual alinhada ao fechamento anterior (âmbar).`
               : "Histórico conferido; a fonte não enviou candles novos e não há lacunas de tempo.",
         );
       }
